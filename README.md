@@ -4,19 +4,29 @@
 
 # Kerosene ZH Enhanced · 中文增强版
 
-**[下载中文安装包 v0.14.5-alpha.zh.1](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.14.5-alpha.zh.1/Kerosene-ZH-Enhanced-v0.14.5-alpha.zh.1-Vodka-VISE.zip) · [安装与回滚](INSTALL-ZH.md) · [版本记录](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases) · [上游项目](https://github.com/ACDevkit/Kerosene)**
+**[下载中文通用包 v0.14.5-alpha.zh.1](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.14.5-alpha.zh.1/Kerosene-ZH-Enhanced-v0.14.5-alpha.zh.1.zip) · [安装与回滚](INSTALL-ZH.md) · [版本记录](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases) · [上游项目](https://github.com/ACDevkit/Kerosene)**
 
 Kerosene 是一款基于 ViceHook 的免费开源 GTA VI 故事模式修改器。你可以生成车辆、保存角色穿搭、调整天气和时间，也可以用自由镜头和场景编辑器布置拍摄现场。
 
 这个社区分支保留了原版的玩法工具，重点改进**中文改装店和手柄操作**。拿到一辆新车，你可以先保留车高升级动力，再按赛事挑选轮胎和悬挂，最后试装轮毂、调车身姿态，把满意的搭配存成自己的方案。
 
-> **适用环境**　Windows x64 上已配置 VISE 的 Vodka，目标游戏构建为 Xbox Series 1.0.2.1。安装包用于 Windows 宿主，不能直接装到 Xbox 主机。当前为社区 Alpha 版，仅供故事模式使用。
+Windows x64 · GTA VI 故事模式 · 目标构建 Xbox Series 1.0.2.1。仅用于 Windows 宿主，不能直接安装到 Xbox 主机。
 
-## 第一次使用
+## 选对安装目录
 
-1. 下载上方 ZIP，或在 [最新发布页](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/latest) 的 Assets 中选择 **Vodka-VISE.zip** 结尾的文件。GitHub 的 Source code 供编译使用。
-2. 退出游戏和宿主，备份旧的 `plugins/Kerosene.asi` 和整个 `plugins/Kerosene/`。将压缩包里的 `plugins` 文件夹合并到 `vodka.exe` 同级。**保留现有加载器，避免在 mods 和 plugins 同时加载两份 Kerosene。**
-3. 进入故事模式，按 **F4** 或 **RB + 方向左** 打开菜单。全新安装默认简体中文，升级保留已有设置。按键和语言均可在设置里调整。
+Vodka 和 Darner 共用一个 ZIP。解压到临时目录，把 **`Kerosene.asi` 和整个 `Kerosene/` 文件夹** 一起复制到下表对应的目录。只选一行，不要多套一层文件夹。
+
+| 当前环境 | 必需前置 | 两项一起放到 | 默认菜单键 |
+| --- | --- | --- | --- |
+| Vodka 已装 VISE | VISE 的 ViceHook 兼容支持，开启叠加层 | `vodka.exe` 同级的 `plugins\` | F4 |
+| Vodka 独立 ViceHook | 根目录加载器和 `mods\ViceHook.dll` | `vodka.exe` 同级的 `mods\` | F4 |
+| Darner | `ViceHook.dll` 放在 mods 内，启用模组 | `%LOCALAPPDATA%\darner\mods\` | F6 |
+
+手柄均可按 **RB + 方向左**。已有自定义键位时以个人设置为准。全新安装默认简体中文。
+
+**升级前**退出游戏和宿主，将旧的 `Kerosene.asi` 和整个 `Kerosene/` 备份到加载目录之外。合并数据目录，替换同名文件，保留自己的设置、收藏和方案。确保只有一份 Kerosene 在加载。
+
+**[查看前置下载、Darner 开关与回滚步骤](INSTALL-ZH.md)**。本包不含启动器或加载器。Darner 尚未实机验证。
 
 ## 中文增强版改了哪些地方
 
@@ -121,8 +131,7 @@ cd Kerosene-ZH-Enhanced
 build.bat
 ```
 
-3. 退出游戏，备份现有插件和数据目录。在使用 VISE 的 Vodka 环境下，将 `build/Kerosene.asi` 放到 `plugins/Kerosene.asi`，将 `data/` 的内容合并到 `plugins/Kerosene/`。保留自己的设置、收藏和方案。其他环境参考 [上游说明](README.upstream.md)。
-4. 按 F4 或手柄 RB 加方向左打开菜单。在 Settings → Language 选择简体中文，重载插件后生效。已有自定义键位时以个人设置为准。
+3. 按[安装指南](INSTALL-ZH.md)选择宿主目录，备份后放入 `build/Kerosene.asi`，把 `data/` 内容合并至该目录下的 `Kerosene/`，保留个人配置。
 
 ## 验证与反馈
 

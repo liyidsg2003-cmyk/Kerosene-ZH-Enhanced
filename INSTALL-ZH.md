@@ -1,37 +1,45 @@
-# Kerosene 中文增强版 · 安装与更新
+# Kerosene 中文增强版安装与回滚
 
-本包适用于 **Windows 上已配置 VISE 的 Vodka**，面向 GTA VI 故事模式，目标游戏构建为 Xbox Series 1.0.2.1。它是供 Windows 宿主加载的 x64 插件，不能直接在 Xbox 主机上安装。其他宿主和游戏版本未经验证。
+[下载通用 ZIP](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.14.5-alpha.zh.1/Kerosene-ZH-Enhanced-v0.14.5-alpha.zh.1.zip) · [SHA-256 校验文件](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.14.5-alpha.zh.1/SHA256SUMS.txt)。下载后可在 PowerShell 运行 `Get-FileHash .\Kerosene-ZH-Enhanced-v0.14.5-alpha.zh.1.zip`，与校验文件中的值比对。
 
-## 下载与准备
+Windows x64 · GTA VI 故事模式 · 目标构建 Xbox Series 1.0.2.1。仅用于 Windows 宿主，不能直接安装到 Xbox 主机。
 
-1. 在 [中文分支发布页](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases) 的 Assets 中下载名称以 **Kerosene-ZH-Enhanced** 开头、以 **Vodka-VISE.zip** 结尾的文件。GitHub 自动生成的 Source code 只供编译使用。
-2. 可同时下载 SHA256SUMS.txt。在下载目录打开 PowerShell，运行下方命令，对照同名 ZIP 的校验值。若不一致，请停止安装并重新下载。
-3. 完全退出游戏和 Vodka。找到 **vodka.exe 所在文件夹**。确认已安装能加载 ViceHook 插件的 VISE，并在 vise.ini 的 [vise] 段确认 enable_overlay = true。若没有相应运行环境，请先按所用宿主的说明配置 VISE。本包不含加载器、运行器或游戏。
+## 选对安装目录
 
-```
-Get-FileHash -Algorithm SHA256 .\Kerosene-ZH-Enhanced-*-Vodka-VISE.zip
-```
+Vodka 和 Darner 共用一个 ZIP。解压到临时目录，把 **`Kerosene.asi` 和整个 `Kerosene/` 文件夹** 一起复制到下表对应的目录。只选一行，不要多套一层文件夹。
 
-## 安装或升级
+| 当前环境 | 必需前置 | 两项一起放到 | 默认菜单键 |
+| --- | --- | --- | --- |
+| Vodka 已装 VISE | VISE 的 ViceHook 兼容支持，开启叠加层 | `vodka.exe` 同级的 `plugins\` | F4 |
+| Vodka 独立 ViceHook | 根目录加载器和 `mods\ViceHook.dll` | `vodka.exe` 同级的 `mods\` | F4 |
+| Darner | `ViceHook.dll` 放在 mods 内，启用模组 | `%LOCALAPPDATA%\darner\mods\` | F6 |
 
-1. **先备份。** 已有 Kerosene 的用户，将 plugins 下的 Kerosene.asi 和整个 Kerosene 文件夹复制到 plugins、mods 之外的独立备份目录。若 mods 中另有旧版 Kerosene.asi，请先将那份插件和对应数据移到备份目录，避免同时加载两份。
-2. 将 ZIP 解压到临时目录，打开解压后的文件夹，把里面的 **plugins** 文件夹复制到 vodka.exe 同级。已有 plugins 时选择合并，替换本包提供的同名文件。请勿删除整个 plugins 目录。
-3. 对照下方结构检查路径。若已打开宿主的 plugins 文件夹，就只复制包内 plugins 里的两个项目，避免多出一层 plugins。无需运行安装脚本，也无需更换根目录的 xinput1_4.dll、ViceHook.dll 或 vise_core.dll。
+手柄均可按 **RB + 方向左**。已有自定义键位时以个人设置为准。全新安装默认简体中文。
 
-```
-vodka.exe
-vise.ini
-plugins/
-    Kerosene.asi
-    Kerosene/
-        locales/zh-CN.ini
-        parts_zh.txt
-        parts_compare.tsv
-        vehicle_parts.txt
-        ...
-```
+**升级前**退出游戏和宿主，将旧的 `Kerosene.asi` 和整个 `Kerosene/` 备份到加载目录之外。合并数据目录，替换同名文件，保留自己的设置、收藏和方案。确保只有一份 Kerosene 在加载。
 
-4. 启动游戏进入故事模式，默认按 **F4** 或手柄 **RB + 方向左** 打开。已有自定义键位时沿用旧设置。首次安装默认简体中文，旧配置若仍是英文，请在 Settings → Language 选择简体中文后重启游戏。
+## 分环境安装
+
+通用包只含修改器和配套数据。已能打开原版菜单的用户可沿用原有前置。首次使用独立 ViceHook 时，可从[上游同版本发布页](https://github.com/ACDevkit/Kerosene/releases/tag/v0.14.5-alpha)获取下文对应的前置文件。只取缺少的依赖，避免用上游安装脚本覆盖增强版。
+
+### Vodka 已装 VISE
+
+1. 在 `vodka.exe` 所在目录打开 `vise.ini`，确认 `[vise]` 段有 `enable_overlay = true`。保留现有 `xinput1_4.dll`、`vise_core.dll` 和 `ViceHook.dll`，不要再装独立加载器。
+2. 复制后应看到 `plugins\Kerosene.asi` 和 `plugins\Kerosene\`。用 `vodka-launcher.exe` 启动，进入故事模式按 **F4**。
+
+### Vodka 独立 ViceHook
+
+1. 未装 VISE 且缺少前置时，从上游 `Kerosene-0.14.5-alpha-larp.zip` 取 `bin\xinput1_4.dll` 放到 `vodka.exe` 旁边，取 `mods\ViceHook.dll` 放进同级 `mods\`。如已有其他加载器占用同名文件，先确认用途，避免覆盖。
+2. 把增强版的两项放到同一个 `mods\`，让 `Kerosene.asi` 与 `ViceHook.dll` 并排。用 `vodka-launcher.exe` 启动，进入故事模式按 **F4**。此方式由 ViceHook 加载，Vodka 的原生 Mods 开关不控制菜单。
+
+### Darner
+
+1. 在资源管理器地址栏输入 `%LOCALAPPDATA%\darner`。如果通过 F1 的 DARNER FOLDER 或 `DARNER_HOME` 改过位置，以下操作都在实际数据目录完成。
+2. 打开或新建 `mods` 文件夹。缺少前置时，从上游 `Kerosene-0.14.5-alpha-victory-darner.zip` 取 `mods\ViceHook.dll` 放进去。复制增强版后，确认 `ViceHook.dll`、`Kerosene.asi` 和 `Kerosene\` 三项并排。
+3. **v2026.12.08.01 及以后**，关闭 Darner，在数据目录打开或新建 `darner-settings.txt`，添加或修改为单独一行 `DARNER_MODS=1`。不要写到 Windows 环境变量。使用 `Play-Darner.cmd` 时，脚本所在目录的 `darner-settings.txt` 也要设置这一行。
+4. 重启进入故事模式，按 **F6**。更新 Darner 后若菜单消失，先检查模组开关是否被重置。
+
+通用包已逐文件核对。Darner 安装步骤依据上游说明，增强版尚未在 Darner 内实测。
 
 ## 使用与注意事项
 
@@ -40,6 +48,6 @@ plugins/
 - **试装**　支持预览的滑块用左右调整，A 确认，B 放弃。请等核对完成后再修改相同部位。建议先备份游戏存档，避免多个修改器同时控制同一车辆或角色。
 - **更新**　仅从本中文分支的 Releases 下载新版。上游更新工具可能覆盖中文增强功能。全新安装默认关闭上游更新检查，已有设置继续生效。包内没有 settings.ini、个人方案或存档。
 - **排查**　菜单打不开先查插件路径、重复加载、VISE 叠加层和自定义键位。配件名称或对比缺失时，确认和插件一起更新了整个配套数据目录。反馈时附游戏构建、宿主版本、输入设备和复现步骤，日志请先删除个人信息。
-- **回滚或卸载**　退出游戏和宿主，把当前 Kerosene.asi 及 Kerosene 目录移出 plugins。需要回滚时，将安装前的两份备份放回原位置。保留新方案和设置的副本。无需移除 VISE 或其他插件。替换插件不会自动恢复已经写入的游戏存档。
+- **回滚或卸载**　退出游戏和宿主，把当前 Kerosene.asi 及 Kerosene 目录移出对应的插件目录。需要回滚时，将安装前的两份备份放回原位置。保留新方案和设置的副本。无需移除 VISE 或其他插件。替换插件不会自动恢复已经写入的游戏存档。
 
-本包为社区测试版。已完成构建和离线规则检查，未逐车、逐场实测。原项目、SDK 和其他依赖的许可合并在 plugins/Kerosene/LICENSES.txt 中。
+本包为社区测试版。已完成构建和离线规则检查，未逐车、逐场实测。原项目、SDK 和其他依赖的许可合并在 Kerosene/LICENSES.txt 中。
