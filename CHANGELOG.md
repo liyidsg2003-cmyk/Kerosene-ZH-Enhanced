@@ -1,5 +1,12 @@
 # Kerosene changelog
 
+## 0.14.5-alpha.zh.1 · 中文社区版
+
+- 增加中文改装店、赛事整车方案、姿态和车漆试装、改装核对与撤销。
+- 集中管理快捷键，改进手柄和键盘输入，包含主角健身相关调整。
+- 新安装默认使用简体中文，默认关闭上游更新检查。已有配置优先。
+- 为已配置 VISE 的 Vodka 环境提供独立插件压缩包。见 [安装说明](INSTALL-ZH.md)。
+
 Kerosene was called Vice VI up to 0.4.2-alpha; entries before 0.5.0 use the old names.
 
 Versions follow MAJOR.MINOR.PATCH with a tag while in development (`-alpha`, `-beta`). The version lives in

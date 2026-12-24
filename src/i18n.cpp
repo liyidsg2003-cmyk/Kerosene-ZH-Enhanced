@@ -156,7 +156,7 @@ bool setLanguage(const std::string& requested) {
 bool load() {
     util::Ini settings;
     settings.load(util::dataDir() + L"settings.ini");
-    return setLanguage(settings.get("language", "en-US"));
+    return setLanguage(settings.get("language", "zh-CN"));
 }
 
 const std::string& language() { return g_language; }

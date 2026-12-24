@@ -273,7 +273,7 @@ bool hotkeyUsesPad(int combo, std::string* who) {
 void load() {
     util::Ini ini;
     ini.load(path());
-    i18n::setLanguage(ini.get("language", "en-US"));
+    i18n::setLanguage(ini.get("language", "zh-CN"));
     ui::Settings& s = ui::settings;
     s.language = i18n::language();
     s.x = std::max(0.f, std::min(0.75f, ini.getf("menu_x", s.x)));
@@ -302,7 +302,7 @@ void load() {
     s.experimental = ini.geti("experimental", s.experimental) != 0;
     s.newTags = ini.geti("new_tags", s.newTags) != 0;
     s.compareDetail = ini.geti("compare_detail", s.compareDetail) != 0;
-    updates::enabled() = ini.geti("update_check", 1) != 0;
+    updates::enabled() = ini.geti("update_check", 0) != 0;
     ui::setSeenNewList(ini.get("new_seen"));
     for (int i = 0; i < int(ui::Hotkey::Count); ++i) {
         const ui::Hotkey h = ui::Hotkey(i);

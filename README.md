@@ -4,7 +4,13 @@
 
 **请使用本仓库的 `zh-enhanced` 分支。** `main` 保留上游版本。这里提供完整插件源码和数据，游戏、宿主和个人设置需自行准备。上游下载链接和更新工具提供的是上游版本，可能覆盖中文分支。
 
-## 快速开始
+## 直接下载安装
+
+**[下载最新版安装包](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/latest)** · [查看安装、更新和回滚说明](INSTALL-ZH.md)
+
+使用已配置 VISE 的 Vodka 时，下载 Assets 中以 **Vodka-VISE.zip** 结尾的安装包。退出游戏并备份旧插件后，将包内的 **plugins** 文件夹合并到 **vodka.exe** 同级。新安装默认简体中文。无需下载 Source code 或替换加载器。
+
+## 从源码编译
 
 1. 安装 Visual Studio 2022 或更新版本，选择「使用 C++ 的桌面开发」和 Windows SDK。
 2. 克隆仓库，在项目根目录运行普通版构建。首次编译会下载并校验固定版本的 SafetyHook。离线准备方式见 [开发文档](docs/DEVELOPING.md)。

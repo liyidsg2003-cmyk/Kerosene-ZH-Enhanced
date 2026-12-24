@@ -21,14 +21,14 @@ BEGIN
         BLOCK "040904B0"
         BEGIN
             VALUE "CompanyName",      "ACDevkit and the Kerosene contributors"
-            VALUE "FileDescription",  "Kerosene, a story-mode mod menu for ViceHook"
+            VALUE "FileDescription",  "Kerosene ZH Enhanced, community build for ViceHook"
             VALUE "FileVersion",      KEROSENE_VERSION_STRING
             VALUE "InternalName",     "Kerosene"
             VALUE "LegalCopyright",   "Copyright (c) 2026 ACDevkit and the Kerosene contributors. MIT License."
             VALUE "OriginalFilename", "Kerosene.asi"
             VALUE "ProductName",      "Kerosene"
             VALUE "ProductVersion",   KEROSENE_VERSION_STRING
-            VALUE "Comments",         "Open source: https://github.com/ACDevkit/Kerosene (https://kerosene.gg)"
+            VALUE "Comments",         "Community fork: https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced"
         END
     END
     BLOCK "VarFileInfo"
