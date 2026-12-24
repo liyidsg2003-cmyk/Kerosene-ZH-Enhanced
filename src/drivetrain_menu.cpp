@@ -188,6 +188,8 @@ void save() {
     tuning::writeDefaults(config);
     config.saveSoon(path(), "# Kerosene - Drivetrain & Sound\n");
 }
+static int shortcutId=-1;
+int shortcutControls(){return shortcutId;}
 int buildMenu() {
     rpmRows.clear();
     const int id_main = ui::create("Drivetrain & Sound", "drive_main");
@@ -198,7 +200,7 @@ int buildMenu() {
     const int id_up = ui::create("Upshift Pops", "drive_up");
     const int id_down = ui::create("Downshift Pops", "drive_down");
     const int id_display = ui::create("Tachometer & HUD", "drive_display");
-    const int id_controls = ui::create("Controller & Keyboard", "drive_controls");
+    const int id_controls = shortcutId = ui::create("Controller & Keyboard", "drive_controls");
     const int id_trucks = ui::create("Range & Engine Brake", "drive_trucks");
     const int id_equipment = ui::create("Vehicle Equipment", "drive_equipment");
     // Keep the original page and row keys for existing hotkeys.
@@ -246,8 +248,6 @@ int buildMenu() {
         .link("Stability Control (ESC)", id_stability, "Correct slides with short wheel and throttle adjustments.").saveAs("Stability Control (ESP)")
         .link("Exhaust & Limiter", id_sounds, "Shift pops, lift-off sound, limiter and exhaust smoke.")
         .link("Tachometer & HUD", id_display, "Speed, live instruments, performance tests and display settings.")
-        .link("Controller & Keyboard", id_controls,
-              "Choose buttons and keys for shifting, the clutch, low range and the splitter.")
         .link("Range & Engine Brake", id_trucks, "Truck settings and equipment for your vehicle.");
     sounds.link("Upshift Pops", id_up, "Configure the sound when changing up.")
         .link("Downshift Pops", id_down, "Configure the sound when changing down.")

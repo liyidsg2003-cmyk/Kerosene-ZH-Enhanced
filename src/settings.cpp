@@ -4,6 +4,8 @@
 #include "kerosene.h"
 #include "drivetrain.h"
 
+namespace drive {int shortcutControls();}
+namespace spooner {int shortcutControls();}
 extern bool g_unloaded;  // main.cpp
 
 namespace settingsm {
@@ -201,7 +203,7 @@ std::string hotkeyValue(ui::Hotkey h) {
         return i18n::tr(ui::captureLonePad() ? "Hold one, press another" : "Key or 2 pad buttons...");
     const std::string name = ui::keyName(ui::hotkey(h));
     const bool own = ui::settings.keys[int(h)] > 0 || h == ui::Hotkey::ReloadPlugins;  // ViceHook's key isn't "auto"
-    std::string out = name.empty() ? std::string("-") : own ? name : util::fmt("%s (auto)", name.c_str());
+    std::string out = name.empty() ? std::string("-") : own ? name : util::fmt(i18n::language()=="zh-CN"?"%s (自动)":"%s (auto)", name.c_str());
     const int combo = ui::padCombo(h);
     if (combo) {
         std::string pad = ui::padComboName(combo);
@@ -299,6 +301,7 @@ void load() {
     s.textNudge = std::max(-0.3f, std::min(0.3f, ini.getf("text_nudge", s.textNudge)));
     s.experimental = ini.geti("experimental", s.experimental) != 0;
     s.newTags = ini.geti("new_tags", s.newTags) != 0;
+    s.compareDetail = ini.geti("compare_detail", s.compareDetail) != 0;
     updates::enabled() = ini.geti("update_check", 1) != 0;
     ui::setSeenNewList(ini.get("new_seen"));
     for (int i = 0; i < int(ui::Hotkey::Count); ++i) {
@@ -373,6 +376,7 @@ void save() {
     ini.setf("text_nudge", s.textNudge);
     ini.seti("experimental", s.experimental);
     ini.seti("new_tags", s.newTags);
+    ini.seti("compare_detail", s.compareDetail);
     ini.seti("update_check", updates::enabled());
     ini.set("new_seen", ui::seenNewList());
     for (int i = 0; i < int(ui::Hotkey::Count); ++i) {
@@ -418,7 +422,14 @@ int buildMenu() {
     int diag = ui::create("Diagnostics", "diagnostics");
     int about = ui::create("About", "about");
     ui::get(about).noSearch = true;  // 0.13.1: Search All's results were landing people on About's rows
+    const bool cn=i18n::language()=="zh-CN";
     int keysM = ui::create("Hotkeys", "hotkeys");
+    if(cn)ui::get(keysM).title="快捷键管理";
+    const int editM=ui::create(cn?"单项改键":"Edit Shortcut","hotkeys");
+    const int resetM=ui::create(cn?"重置内置快捷键":"Reset Hotkeys","hotkeys");
+    ui::get(editM).remember=ui::get(resetM).remember=false;
+    ui::get(editM).noSearch=ui::get(resetM).noSearch=true;
+    static ui::Hotkey chosen=ui::Hotkey::Menu;
     const int bindM = keybinds::buildMenu();  // Key Bindings (0.11.0, Gamen0ut's #109)
     std::vector<std::string> accents = ui::themeNames();
     ui::Settings& s = ui::settings;
@@ -539,16 +550,12 @@ int buildMenu() {
     // sessions and Experimental Options, then the ways out (Turn Everything Off, Reset Kerosene), and what's rarely
     // needed (Advanced, About). NEW Tags moved to Appearance, with the rest of what the menu shows.
     ui::get(id)
+        .link(cn?"快捷键管理":"Hotkeys",keysM,cn?"键盘、手柄、自定义按键、驾驶和场景编辑器都在这里。":"Edit keys, pad combos, custom bindings and mode controls.").saveAs("Hotkeys")
         .link("Appearance", appearanceM, "Theme and Theme Studio, menu position and width, picture previews, banner, "
               "heading font, snow, key hints, NEW tags and menu sounds.")
         .link("HUD Widgets", hud::menu(), "What addons draw on the screen (speedometers, minimaps, custom HUDs): show or "
               "hide each one, move it, resize it, fade it, or hide them all.")
         .markNew("0.13.5")
-        .link("Hotkeys", keysM, "Keys and pad combos for the menu, clean recording, Ghost Observer, Noclip, First "
-              "Person, teleports, Auto Drive and more. Press one, then the new key or buttons.")
-        .link("Key Bindings", bindM, "Run any menu row with the menu closed, from a key, a combo like Alt+E, or two "
-              "pad buttons. Add Binding, pick the row, press Enter, then the key.")
-        .markNew("0.11.0")
         .list("Language", &g_languageChoice, i18n::languages(), "Saved to settings.ini; reload the plugin for the new language to take effect.", [] {
             ui::settings.language = i18n::languageCode(g_languageChoice);
             save();
@@ -602,81 +609,82 @@ int buildMenu() {
     // wasn't built yet ("0.11.0"), so the dot came back at every start once you had seen every row (0.11.x), and showed
     // nothing for the 0.12.0 row (Spooner Mode). Nothing on it needs rebuilding: every value is read when it's drawn.
     {
-        ui::Menu& m = ui::get(keysM);
-        // 0.13.0: in the order they're used: the menu and its own keys, the modes, the teleports and the rest, ViceHook's
-        // reload last. Each says what it does first.
-        using H = ui::Hotkey;
-        static const std::pair<H, const char*> kOrder[] = {
-            {H::Menu, "Opens and closes the menu."},
-            {H::Search, "Opens the menu on Search All, typing."},
-            {H::Favorites, "Opens the menu on Favorites (again: closes it)."},
-            {H::FavoriteRow, "With the menu open: adds the selected row to Favorites or removes it (Shift: the page "
-                             "you're on). = by default; a pad combo works too."},
-            {H::Noclip, "Noclip on and off."},
-            {H::FirstPerson, "First Person on and off."},
-            {H::Spooner, "Spooner Mode on and off."},
-            {H::Ghost, "Ghost Observer on and off."},
-            {H::CleanMode, "Clean Recording Mode on and off: nothing Kerosene draws shows while the menu is closed."},
-            {H::Waypoint, "Teleports you to the waypoint."},
-            {H::UndoTeleport, "Takes you back to where you were before the last teleport."},
-            {H::AutoDrive, "Auto Drive to the waypoint, on and off."},
-            {H::VehicleJump, "Your vehicle hops."},
-            {H::RestoreCharacter, "Back to Jason or Lucia as they were (Restore Original Character)."},
-            {H::ReloadPlugins, ""},
-        };
-        static_assert(std::size(kOrder) == size_t(H::Count), "every hotkey on the page");
-        for (const auto& [h, what] : kOrder) {
-            if (h == ui::Hotkey::ReloadPlugins) {  // ViceHook's own key (0.11.0)
-                m.action(ui::hotkeyLabel(h),
-                         "ViceHook's key that reloads every plugin (Insert by default). Press this, then the new "
-                         "key; Esc: no key (for OptiScaler, which uses Insert). Right: back to Insert.",
-                         [h] { rebindHotkey(h); })
-                    .val([h] { return hotkeyValue(h); })
-                    .right([h] { clearHotkey(h); }, "Back to Insert")
-                    .markNew("0.11.0");
-                continue;
-            }
-            m.action(ui::hotkeyLabel(h),
-                     i18n::tr(what) + " " + i18n::tr("Press this, then a key (Esc: none), or hold one pad button and press another."),
-                     [h] { rebindHotkey(h); })
-                .val([h] { return hotkeyValue(h); })
-                .right([h] { clearHotkey(h); }, "Clear Hotkey");
-            if (h == ui::Hotkey::Waypoint || h == ui::Hotkey::UndoTeleport || h == ui::Hotkey::AutoDrive ||
-                h == ui::Hotkey::VehicleJump || h == ui::Hotkey::RestoreCharacter)
-                m.markNew("0.11.0");
-            if (h == ui::Hotkey::Spooner) m.markNew("0.12.0");  // Kyuhl's #106
-            if (h == ui::Hotkey::Search || h == ui::Hotkey::Favorites || h == ui::Hotkey::FavoriteRow) m.markNew("0.13.0");
+        const int addonM=input::menu();
+        if(cn){
+            ui::get(bindM).title="自定义菜单快捷键";
+            ui::get(addonM).title="扩展快捷键";
+            ui::get(drive::shortcutControls()).title="驾驶与换挡按键";
+            ui::get(spooner::shortcutControls()).title="场景编辑器按键";
         }
-        // 0.13.5: addons' own hotkeys (addon API 1.3, register_hotkey), on a page of their own: they come and go with
-        // their addons
-        m.link("Addon Hotkeys", input::menu(), "Hotkeys your addons add: change, clear or reset each one here (or on "
-               "the addon's own page, if it shows one). Two can't share a key or a pad combo, nor one with Kerosene's "
-               "hotkeys or Key Bindings.")
-            .markNew("0.13.5");
-        m.integer("Pad Combo Window", &ui::settings.padWindow, 0, 400, 10, "%d ms",
-                  "How close together a pad combo's two buttons must be pressed. Until then neither reaches the "
-                  "game, so RB + Left won't take cover. 0: the game gets every button at once.", [] { save(); })
-            .noSave()
-            .markNew("0.13.0");
-        m.action("Reset Hotkeys", "Back to the automatic keys for your emulator (menu, clean recording, Ghost "
-                 "Observer, Noclip, First Person, Spooner). Other hotkeys and pad combos are cleared, except the "
-                 "menu's.", [] {
-                for (int& k : ui::settings.keys) k = 0;
-                for (int& k : ui::settings.pads) k = 0;
-                save();
-                util::notify("Hotkeys reset: %s / %s / %s / %s / %s / %s", ui::keyName(ui::hotkey(ui::Hotkey::Menu)).c_str(),
-                             ui::keyName(ui::hotkey(ui::Hotkey::CleanMode)).c_str(), ui::keyName(ui::hotkey(ui::Hotkey::Ghost)).c_str(),
-                             ui::keyName(ui::hotkey(ui::Hotkey::Noclip)).c_str(), ui::keyName(ui::hotkey(ui::Hotkey::FirstPerson)).c_str(),
-                             ui::keyName(ui::hotkey(ui::Hotkey::Spooner)).c_str());
-                ui::refresh();
-            })
-            .info("Pad", "Any hotkey can be a pad combo: on its row, hold one button and press another (Xbox, "
-                  "PlayStation and Switch pads). The menu's is RB + d-pad left.",
-                  [] { return ui::padComboName(ui::padCombo(ui::Hotkey::Menu)); })
-            .markNew("0.11.0")
-            .info("Emulator", "Sets the automatic keys. Keys an emulator uses itself can't be hotkeys (darner F1-F3, "
-                  "F7, F8; larp and Vodka F5-F10; Nerr F1-F4, F6, F7, F9, F10; MiniXS F1, F3, F5-F8, F10, F12).",
-                  [] { return std::string(ui::layerName()); });
+        ui::Menu& m = ui::get(keysM);
+        using H=ui::Hotkey;
+        struct KeyRow {H h;const char* name;const char* tip;};
+        static constexpr KeyRow rows[]={
+            {H::Menu,"开关修改器","保留一个开菜单的键。"},
+            {H::Search,"全局搜索","打开菜单并输入搜索词。"},
+            {H::Favorites,"打开收藏","再按一次关闭收藏。"},
+            {H::FavoriteRow,"收藏当前项","菜单内使用，按住 Shift 可收藏整页。"},
+            {H::Noclip,"穿墙飞行","开关自由穿行。"},
+            {H::Ghost,"幽灵观察","切换观察模式。"},
+            {H::FirstPerson,"第一人称","切换第一人称视角。"},
+            {H::Waypoint,"传送到导航点","前往地图标记处。"},
+            {H::UndoTeleport,"撤销传送","返回上次传送前的位置。"},
+            {H::AutoDrive,"自动驾驶","开始或停止自动驾驶。"},
+            {H::VehicleJump,"载具跳跃","驾驶时让车跳起。"},
+            {H::RestoreCharacter,"恢复主角","恢复杰森或露西亚。"},
+            {H::Spooner,"场景编辑器","进入或退出场景编辑。"},
+            {H::CleanMode,"无界面录制","关菜单后隐藏修改器叠加层。"},
+            {H::ReloadPlugins,"重载全部插件","使用 ViceHook 的重载键。"}
+        };
+        static_assert(std::size(rows)==size_t(H::Count));
+        for(auto row:rows){
+            auto h=row.h;
+            std::string hint=cn?std::string(row.tip)+" A / 回车录入，方向右管理。":"Enter / A to bind. Right for device options.";
+            m.action(cn?row.name:ui::hotkeyLabel(h),hint,[h]{rebindHotkey(h);})
+             .saveAs(ui::hotkeyLabel(h)).noSave()
+             .desc([h,hint,cn]{
+                if(cn&&g_waiting==int(h)&&ui::capturingKey())return std::string("按键盘键或手柄双键。B / 退格取消，Esc 清键盘。");
+                return hint;
+             })
+             .val([h]{return hotkeyValue(h);})
+             .right([h,editM]{chosen=h;ui::push(editM);},cn?"单项管理":"Manage");
+            if(h==H::Menu){
+                m.link(cn?"自定义菜单快捷键":"Key Bindings",bindM,cn?"给任意菜单项添加按键，可用 Ctrl、Alt、Shift 组合或手柄双键。":"Bind any menu row to a key or combo.").saveAs("Key Bindings");
+                m.link(cn?"扩展快捷键":"Addon Hotkeys",addonM,cn?"修改 Kerosene 扩展注册的按键。独立插件有自己的设置。":"Edit registered addon shortcuts.").saveAs("Addon Hotkeys");
+                m.link(cn?"驾驶与换挡按键":"Controller & Keyboard",drive::shortcutControls(),cn?"手柄和键盘换挡、离合、分动箱与高低挡。":"Shift, clutch and range controls.").saveAs("Controller & Keyboard");
+                m.link(cn?"场景编辑器按键":"Spooner Controls",spooner::shortcutControls(),cn?"调整编辑器内移动、旋转和放置物体的键盘操作。":"Edit Spooner controls.").saveAs("Controls");
+            }
+        }
+        m.integer(cn?"手柄组合键间隔":"Pad Combo Window",&ui::settings.padWindow,0,400,10,"%d ms",
+            cn?"两键在这个时间内按下才算组合。太短容易漏按，太长会延迟游戏按键。0 表示不限时。":"Time allowed between buttons. Zero disables the window.",[]{save();}).noSave().saveAs("Pad Combo Window");
+        m.info(cn?"改键说明":"Binding help",cn?"按一个键盘键，或按住一个手柄键再按另一个。B 或退格取消。Esc 清键盘。":"Press a key or hold one pad button and press another. B or Backspace cancels.");
+        m.info(cn?"运行器":"Emulator",cn?"自动键位会避开运行器保留键。":"Automatic keys depend on your emulator.",[]{return std::string(ui::layerName());});
+        m.link(cn?"重置内置快捷键":"Reset Hotkeys",resetM,cn?"进入确认页。自定义绑定、扩展及驾驶按键不受影响。":"Review before resetting built-in shortcuts.");
+        ui::get(editM).rebuild=[cn](ui::Menu& page){
+            auto h=chosen;
+            page.title=i18n::tr(ui::hotkeyLabel(h));
+            if(cn)for(auto r:rows)if(r.h==h)page.title=r.name;
+            page.action(cn?"重新绑定":"Rebind",cn?"按一个键盘键，或按住一个手柄键再按另一个。B / 退格取消。":"Press a key or pad combo. B / Backspace cancels.",[h]{rebindHotkey(h);}).val([h]{return hotkeyValue(h);});
+            page.action(cn?(h==H::Menu?"键盘恢复自动":"仅清除键盘"):"Clear keyboard",cn?"保留手柄组合。菜单开关键会恢复自动。":"Keep the pad combo.",[h]{
+                if(h==H::ReloadPlugins){rebindReload(ui::kCaptureClear);return;}
+                ui::settings.keys[int(h)]=h==H::Menu?0:-1;save();ui::refresh();
+            }).val([h]{auto k=ui::keyName(ui::hotkey(h));return k.empty()?std::string("-"):k;});
+            page.action(cn?(h==H::Menu?"手柄恢复默认":"仅清除手柄"):"Clear pad",cn?"保留键盘。菜单组合恢复 RB 加左。":"Keep keyboard. Menu returns to RB + Left.",[h]{
+                if(h==H::Menu){bindPad(h,0x0204);return;}
+                ui::settings.pads[int(h)]=0;save();ui::refresh();
+            }).val([h]{auto c=ui::padCombo(h);return c?ui::padComboName(c):std::string("-");});
+            if(h!=H::Menu)page.action(cn?"恢复此项默认值":"Restore default",cn?(h==H::ReloadPlugins?"重载键改回 Insert，并移除手柄组合。":"恢复自动键位，清除手柄组合。"):"Restore this key and clear its pad combo.",[h]{clearHotkey(h);});
+        };
+        ui::get(resetM).action(cn?"取消并返回":"Cancel","",[]{ui::pop();})
+            .action(cn?"确认重置内置键位":"Confirm reset",cn?"清除内置自选键及手柄组合。保留插件重载键和其他分类。":"Reset built-in keys and pad combos. Keeps ViceHook reload key.",[]{
+                std::string who;
+                if(keybinds::padUsed(0x0204,&who)||input::padUsed(0x0204,&who)){
+                    util::notify("%s","默认菜单组合 RB 加左已被占用，请先更改对应绑定。");return;
+                }
+                for(auto& k:ui::settings.keys)k=0;
+                for(auto& k:ui::settings.pads)k=0;
+                save();ui::pop();
+            });
     }
 
     ui::get(diag).rebuild = [](ui::Menu& m) {

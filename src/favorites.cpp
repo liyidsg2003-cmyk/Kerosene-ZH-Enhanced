@@ -374,9 +374,6 @@ void buildFavorites(ui::Menu& m) {
     })
         .val([] { return util::fmt("%d / %d", int(g_favs.size()), kMax); });
     m.link("Organize Favorites", g_orgMenu, "Move them, give one a name of your own, take one or all off.");
-    settingsm::hotkeyRow(m, ui::Hotkey::Favorites, "Favorites Hotkey");
-    settingsm::hotkeyRow(m, ui::Hotkey::FavoriteRow, "Add / Remove Favorite Key");
-    settingsm::hotkeyRow(m, ui::Hotkey::Search, "Search All Hotkey");
 }
 
 // One kind's things, each made by its module's own row code (works as on its own page). = on one takes it off;

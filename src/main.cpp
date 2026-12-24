@@ -128,8 +128,6 @@ void buildMenus() {
                 "For recording: while the menu is closed, Kerosene draws nothing on screen. Hotkey in Settings > "
                 "Hotkeys.")
         .noSave();  // always starts off, so a fresh game never hides the menu's notifications
-    settingsm::hotkeyRow(ui::get(creator), ui::Hotkey::CleanMode, "Clean Recording Hotkey");
-    settingsm::hotkeyRow(ui::get(creator), ui::Hotkey::Ghost, "Ghost Observer Hotkey");
     ui::get(home).rebuild = [=](ui::Menu& m) {
         // 0.13.0: Search All and Favorites at the top.
         m.link("Search All", searchM, "Find anything as you type: every option and page, plus vehicles, peds, "

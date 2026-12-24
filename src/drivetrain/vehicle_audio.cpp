@@ -13,6 +13,7 @@
 #include <atomic>
 #include <cstring>
 #include <safetyhook.hpp>
+#include "local_guard.inl"
 namespace drive {
 namespace {
 using Addr = uintptr_t;

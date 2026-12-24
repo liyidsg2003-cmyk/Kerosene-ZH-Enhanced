@@ -208,7 +208,6 @@ void toggleRow(ui::Menu& m) {
             savePrefs();
             if (g_on) g_nextAlpha = 0;
         });
-    settingsm::hotkeyRow(m, ui::Hotkey::Noclip, "Noclip Hotkey");
 }
 
 void tick(double now, float dt) {

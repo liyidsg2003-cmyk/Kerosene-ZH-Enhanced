@@ -425,13 +425,14 @@ const std::vector<PaintItem>& paints() {
 
 bool itemColour(uint32_t item, uint8_t* r, uint8_t* g, uint8_t* b) {
     if (!item || !nativeExists(kPaintRgbNative)) return false;
-    alignas(16) int32_t cr = 0, cg = 0, cb = 0;
+    alignas(16) int32_t cr = -1, cg = -1, cb = -1;
     nativeInit(kPaintRgbNative);
     nativePush64(item);
     nativePush64(reinterpret_cast<uint64_t>(&cr));
     nativePush64(reinterpret_cast<uint64_t>(&cg));
     nativePush64(reinterpret_cast<uint64_t>(&cb));
     if ((nativeCall()[0] & 0xFF) == 0) return false;
+    if(cr<0||cg<0||cb<0||cr>255||cg>255||cb>255)return false;
     *r = toByte(cr), *g = toByte(cg), *b = toByte(cb);
     return true;
 }

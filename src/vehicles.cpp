@@ -1118,7 +1118,6 @@ int buildOptions() {
     const int drivetrain = drive::buildMenu();
     const int speedo = speedometer::buildMenu();
     const int shop = vshop::buildMenu();
-    const int wheels = vshop::wheelsMenu();
     const int saved = vsaved::buildMenu();
     const int autoDrive = vautodrive::buildMenu();
     const int perfM = ui::create("Performance", "vehicle_performance");
@@ -1168,9 +1167,6 @@ int buildOptions() {
         })
         .link("Mod Shop", shop, "Every slot and part the game lists for the vehicle you're in: engine, brakes, body "
               "kit, rims, liveries, lights... Full Upgrade, Random Look and Back to Stock too.")
-        .markNew("0.11.1")
-        .link("Wheels & Tires", wheels, "Rims, tires, wheel size, width, camber, ride height, tire grip and more; "
-              "Bulletproof Tires.")
         .markNew("0.11.1")
         .link("Saved Vehicles", saved, "Save the vehicle you're in exactly as it is (paint, parts, wheels...) and "
               "spawn it again any time. 10 slots, up to 200.")
@@ -1235,12 +1231,6 @@ int buildOptions() {
         .markNew("0.11.0")
         .real("Vehicle Jump Height", &g_vjumpHeight, 1.0f, 10.0f, 0.5f, "%.1f m", "How high Vehicle Jump lifts the vehicle, in "
               "metres (3 m clears a car).")
-        .markNew("0.11.0")
-        .action("Vehicle Jump Key", "The key that makes your vehicle hop. Press this, then a key, or hold one pad "
-                "button and press another. Esc: no key. Right clears it.",
-                [] { settingsm::rebindHotkey(ui::Hotkey::VehicleJump); })
-        .val([] { return settingsm::hotkeyValue(ui::Hotkey::VehicleJump); })
-        .right([] { settingsm::clearHotkey(ui::Hotkey::VehicleJump); }, "Clear Hotkey")
         .markNew("0.11.0");
     ui::get(protM)
         .toggle("Indestructible", &g_god, "Your vehicle can't be damaged and its tyres can't burst.", [] {
@@ -1352,4 +1342,18 @@ void tick(double now) {
     }
 }
 
+}  // namespace vehicles
+
+// Smart tuning (0.15.0): the Performance extras the smart shop's "extra" tier can set, and undo restores.
+namespace vehicles {
+ExtraState extraGet() {
+    // indices into kPower/kBrakeNames, percent added, grip multiplier (1 = stock)
+    return ExtraState{g_power, g_topSpeed, g_brake, g_grip};
+}
+void extraSet(int power, int topSpeed, int brake, float grip) {
+    g_power = std::max(0, std::min(int(std::size(kPower)) - 1, power));
+    g_topSpeed = std::max(0, std::min(100, topSpeed));
+    g_brake = std::max(0, std::min(int(std::size(kBrakeNames)) - 1, brake));
+    g_grip = std::max(1.f, std::min(5.f, grip));
+}
 }  // namespace vehicles

@@ -1,206 +1,65 @@
-# Kerosene v0.14.5-alpha
+# Kerosene ZH Enhanced · 中文增强版
 
-<p align="center">
-  <img src="https://github.com/user-attachments/assets/eb4a60bf-39e7-4843-a749-6da4acd803c0" alt="Kerosene.gg" width="55%">
-</p>
+面向 GTA VI 故事模式的 Kerosene 社区分支，重点改进中文改装店、赛事搭配、手柄操作和快捷键管理。基于 [ACDevkit/Kerosene 0.14.5-alpha](https://github.com/ACDevkit/Kerosene/tree/b7c889337af42b31fd467815cd65faa8f42b17cd)，目标游戏构建为 Xbox 1.0.2.1。沿用 [MIT 许可证](LICENSE)。
 
-<p align="center">
-  <img src="https://github.com/user-attachments/assets/aadce566-5bf6-4934-87b0-90f92bcfca14" alt="Kerosene menu: Main Menu, Search All, Favorites, Give Weapons and Item Spawner" width="100%">
-</p>
+**请使用本仓库的 `zh-enhanced` 分支。** `main` 保留上游版本。这里提供完整插件源码和数据，游戏、宿主和个人设置需自行准备。上游下载链接和更新工具提供的是上游版本，可能覆盖中文分支。
 
-<p align="center">
-  <a href="https://www.youtube.com/watch?v=_8GTZNQ_laI"><b>▶ Watch the showcase</b></a>
-</p>
+## 快速开始
 
-<p align="center">A free, open-source story-mode menu for <b>GTA VI</b>, built on <b>ViceHook</b>.</p>
+1. 安装 Visual Studio 2022 或更新版本，选择「使用 C++ 的桌面开发」和 Windows SDK。
+2. 克隆仓库，在项目根目录运行普通版构建。首次编译会下载并校验固定版本的 SafetyHook。离线准备方式见 [开发文档](docs/DEVELOPING.md)。
 
-<p align="center">
-  <b><a href="https://kerosene.gg/download/">Download</a></b> · <a href="https://kerosene.gg">kerosene.gg</a> · <a href="https://kerosene.gg/docs/">Docs</a> · <b>Source:</b> <a href="https://github.com/ACDevkit/Kerosene">GitHub</a> (mirror: <a href="https://git.kerosene.gg/ACDevKit/Kerosene">git.kerosene.gg</a>)
-</p>
+```bat
+git clone -b zh-enhanced https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced.git
+cd Kerosene-ZH-Enhanced
+build.bat
+```
 
-<p align="center">
-  <b>Community:</b> <a href="https://discord.gg/sDN7XhsYy7">Discord</a> · <a href="https://fluxer.gg/FzUNNmdM">Fluxer</a> · <a href="https://www.youtube.com/@GetKerosene">YouTube</a> · <a href="https://x.com/KEROSENEGG">X</a>
-</p>
+3. 退出游戏，备份现有插件和数据目录。在使用 VISE 的 Vodka 环境下，将 `build/Kerosene.asi` 放到 `plugins/Kerosene.asi`，将 `data/` 的内容合并到 `plugins/Kerosene/`。保留自己的设置、收藏和方案。其他环境参考 [上游说明](README.upstream.md)。
+4. 按 F4 或手柄 RB 加方向左打开菜单。在 Settings → Language 选择简体中文，重载插件后生效。已有自定义键位时以个人设置为准。
 
-## Which download
+## 功能入口
 
-Kerosene runs on GTA VI 1.0.2.1 (the Xbox Series build). Pick the zip for the emulator you play on:
-
-| You play on | Download |
+| 位置 | 可以做什么 |
 |---|---|
-| **larp** and its forks (GIMZZY's build, larp-amd, larp-more-better, Nerr, MiniXS, LarpCity, bandaid), **Vodka**, **vodka-rdna**, **SHADDER** | `Kerosene-<version>-larp.zip` from [kerosene.gg/download](https://kerosene.gg/download/) |
-| **VIctory**, **foxhound**, **Ocean Drive**, **darner** | [`Kerosene-<version>-victory-darner.zip`](https://kerosene.gg/download/victory-darner) |
+| 设置 → 快捷键管理 | 更改内置快捷键、自定义菜单绑定、扩展按键、驾驶与场景编辑器操作。按右键分别管理键盘和手柄绑定 |
+| 载具 → 改装店 → 赛事整车预设 | 选择系列和范围，按 A 或回车应用适配项目，方向右查看明细 |
+| 车轮与轮胎、姿态与外观 | 调轮毂直径、胎宽、车高、轮距和倾角。支持试装的滑块可左右预览，A 确认，B 取消 |
+| 车漆与涂装 | 查看配色、漆面材质与涂装。不同车型的颜色通道和实际覆盖区域会有差异 |
+| 我的方案与撤销 | 保存、改名、删除方案，核对上次改动后撤销。建议提前保存常用配置 |
+| 随机改装 | 可选随机配色、姿态、轮毂或整车风格。原版随机外观可能改变抓地 |
 
-Not sure? Download either one and run `install.bat`: it finds your game and tells you if it's the wrong zip.
+## 赛事方案
 
-## New in 0.14.5
+| 场景 | 首选胎 | 车高目标 | 调校侧重 |
+|---|---|---|---|
+| 街头跑车 / 城市计时 | 运动 #13 | -2 cm | 中高动力，兼顾急弯和刹车 |
+| 雨天柏油 | 标准公路 #10 | 保留 | 温和动力，适中制动，保留车高 |
+| 乡村砂石 / 矿区拉力 | 拉力沙地 #7 | +4.5 cm | 略升高，兼顾碎石起伏和高速路段 |
+| 硬石爬坡 / 混合山路 | 全地形 #4 | +7.5 cm | 升高底盘，留出急弯转角 |
+| 湿地 / 沼泽冲刺 | 泥地 #1 | +9 cm | 柔和动力和悬挂，适合低速泥泞路 |
+| 普通组 / 铺装赛道 | 赛道 #19 | -3 cm | 高动力，降低车身，加强制动 |
+| 超跑组 / 圈速 | 赛道 #19 | -4 cm | 低车身，偏硬悬挂，重刹优先 |
+| 直线加速 / Dragway | 直线 #16 | 保留 | 动力优先，保留车高，适中制动 |
+| 短道淘汰 / 铺装 | 运动 #13 | -2 cm | 低车身，大转角，侧重入弯制动 |
+| 短道淘汰 / 土路 | 全地形 #4 | +4 cm | 略升高，大转角，应对连续土弯 |
+| 泥地竞速 / 泥地挑战 | 泥地 #1 | +7.5 cm | 升高底盘，兼顾动力与起伏 |
+| 跋山爬坡 / 松土陡坡 | 泥地 #1 | +15 cm | 高底盘，大转角，偏软悬挂 |
+| 椭圆赛 / 椭圆挑战 | 全地形 #4 | +3 cm | 小幅升高，中等动力，适合连续弯 |
+| 滞空时间 / 特技跳跃 | 全地形 #4 | +6 cm | 提高车高和压缩阻尼，给落地留余量 |
+| 摩托街道 / 雨天 | 公路摩托 #23 | 保留 | 温和动力，适中制动 |
+| 摩托组 / 铺装计时 | 运动摩托 #24 | 保留 | 高动力，侧重制动 |
+| 越野摩托 / 泥地跳台 | 越野摩托 #25 | 保留 | 中等动力，偏软悬挂 |
+| 自行车公路计时 | 公路自行车 #29 | 保留 | 只换自行车胎 |
+| 自行车混合路线 | 通用自行车 #28 | 保留 | 只换自行车胎 |
+| 山地自行车 | 山地自行车 #27 | 保留 | 只换自行车胎 |
 
-**New**
-- **Vehicle Armour:** the game's own bulletproof glass, tyres and body armour on any vehicle, in the Mod Shop
-  ([#262](https://github.com/ACDevkit/Kerosene/pull/262) by [D-E-N-U](https://github.com/D-E-N-U); [#240](https://github.com/ACDevkit/Kerosene/issues/240))
-- **Name your saved outfits:** Wardrobe > Outfits > Rename an Outfit... ([#372](https://github.com/ACDevkit/Kerosene/pull/372) by [mokkamokacaffe](https://github.com/mokkamokacaffe); [#319](https://github.com/ACDevkit/Kerosene/issues/319))
-- **Keyboard-only menu:** `pad_input=0` in `settings.ini` leaves the controller to the game
-  ([#341](https://github.com/ACDevkit/Kerosene/pull/341) by [arnaudaprahamian](https://github.com/arnaudaprahamian))
+[20 条方案数据](docs/race-presets.json)用于查阅。实际选件规则见 [赛道与选胎](src/shop_courses.inl) 和 [整车匹配](src/shop_event.inl)。编号表示轮胎配方，数值大小不代表等级。车高是相对基准的目标偏移，JSON 中以米计。不同车型可用档位不同，缺件或锁定时可能保留原件。制动通过带制动数据的综合调校件匹配。牵引力控制、车身稳定和额外动力设置会影响实际表现。
 
-**Fixed**
-- **Controller:** a press no longer counts twice, and the d-pad no longer runs to the bottom of a list ([#386](https://github.com/ACDevkit/Kerosene/issues/386))
-- **Auto Repair** works with Indestructible on, and keeps the car clean ([#384](https://github.com/ACDevkit/Kerosene/issues/384))
-- **Wardrobe:** saved outfits bring back a mesh top ([#364](https://github.com/ACDevkit/Kerosene/issues/364)); arm, leg and torso armour stay on together; hair on a
-  Wear Their Look look survives washing your face; Facial Hair goes on
-- **ViceHook 0.29.2** in both zips: mods that load as `version.dll`, such as MFG Unlocker, load again
-  ([#391](https://github.com/ACDevkit/Kerosene/issues/391))
+## 验证和反馈
 
-## New in 0.14.2
+在 Visual Studio 的 x64 Native Tools 命令提示符运行 `tools\test_enhanced.cmd`，离线检查选件、套件恢复、手柄和键盘输入等功能。离线测试不代表实车圈速、全部车型兼容性或实际按键手感。反馈请附游戏构建、宿主版本、车型、改装步骤和使用的输入设备，分享日志前请移除个人信息。
 
-- **Every menu text in all 11 languages:** Korean is new ([#360](https://github.com/ACDevkit/Kerosene/pull/360) by [bscyn](https://github.com/bscyn)); French ([#370](https://github.com/ACDevkit/Kerosene/pull/370) by [fraustiz](https://github.com/fraustiz)), Turkish
-  ([#352](https://github.com/ACDevkit/Kerosene/pull/352) by [bugycugy](https://github.com/bugycugy); [#199](https://github.com/ACDevkit/Kerosene/pull/199) and [#164](https://github.com/ACDevkit/Kerosene/pull/164) by [akarakalp](https://github.com/akarakalp)) and Chinese ([#259](https://github.com/ACDevkit/Kerosene/pull/259) by [codeApe-7](https://github.com/codeApe-7); [#309](https://github.com/ACDevkit/Kerosene/issues/309)) completed
-- **Pictures** of animals, weapons, items and props ([#151](https://github.com/ACDevkit/Kerosene/pull/151) by [afkarxyz](https://github.com/afkarxyz)), and of cars in the ScooterBros app
-  ([#257](https://github.com/ACDevkit/Kerosene/pull/257) by [Daniel210191](https://github.com/Daniel210191))
-- **New options:** Fill and Infinite Consumables ([#236](https://github.com/ACDevkit/Kerosene/pull/236) by [Gamen0ut](https://github.com/Gamen0ut); [#215](https://github.com/ACDevkit/Kerosene/issues/215)), Add All to Wardrobe
-  ([#223](https://github.com/ACDevkit/Kerosene/pull/223) by [ReSerendipity](https://github.com/ReSerendipity)), Lucia's chapter 2 hair ([#350](https://github.com/ACDevkit/Kerosene/pull/350) by [D-E-N-U](https://github.com/D-E-N-U); [#327](https://github.com/ACDevkit/Kerosene/issues/327)), 475 named rims ([#146](https://github.com/ACDevkit/Kerosene/issues/146))
-- **Fixed:** clothes stay after a load ([#364](https://github.com/ACDevkit/Kerosene/issues/364)), missed quick presses ([#335](https://github.com/ACDevkit/Kerosene/issues/335)), Random Look and Back to Stock ([#363](https://github.com/ACDevkit/Kerosene/issues/363)),
-  freezes ([#368](https://github.com/ACDevkit/Kerosene/issues/368), [#345](https://github.com/ACDevkit/Kerosene/issues/345)), Lock Wanted Level ([#348](https://github.com/ACDevkit/Kerosene/pull/348) by [PhialsBasement](https://github.com/PhialsBasement)), Super Punch ([#355](https://github.com/ACDevkit/Kerosene/pull/355) by [codeApe-7](https://github.com/codeApe-7)), empty
-  vehicle pictures ([#371](https://github.com/ACDevkit/Kerosene/pull/371) by [arnaudaprahamian](https://github.com/arnaudaprahamian); [#308](https://github.com/ACDevkit/Kerosene/issues/308)); the installer warns about the Americas Launcher
-  ([#359](https://github.com/ACDevkit/Kerosene/issues/359), [#286](https://github.com/ACDevkit/Kerosene/issues/286))
+## 致谢
 
-Every change, with credits, and older releases: the [changelog](CHANGELOG.md).
-
-## Install and update
-
-1. Download the zip for your emulator (above) and extract it anywhere, such as Downloads.
-2. Double-click **`install.bat`**. Press **1** to let it find your game, or **2** and drag in your emulator's `.exe`
-   (`vodka.exe`, `larp.exe`, `victory.exe`, `darner.exe`, `Shadder.exe`...). It backs up anything it replaces and
-   needs no admin rights.
-3. Start the game and press the menu key:
-
-| Emulator | Menu key |
-|---|---|
-| larp and its forks, Vodka, vodka-rdna, SHADDER | **F4** |
-| Nerr | **F5** |
-| darner | **F6** |
-| VIctory, foxhound, Ocean Drive | **F7** |
-| Any emulator, on a pad | **RB + d-pad left** (R1 + left) |
-
-**To update:** close the game and double-click **`update.bat`** in your `Kerosene` folder. Your settings, saved
-outfits, vehicles and weapons are kept.
-
-**On Linux** (Wine, Proton, Steam Deck): use the same zips and run **`bash install.sh`**, and later
-**`bash update.sh`**.
-
-Installing by hand, which `.exe` to drag in, and troubleshooting: the [install docs](https://kerosene.gg/docs/#install),
-or `INSTALL.txt` in the zip ([release/INSTALL.txt](release/INSTALL.txt); larp and its forks:
-[release/INSTALL-larp.txt](release/INSTALL-larp.txt)). Keep only **one** copy of Kerosene in your mods folder. On Vodka,
-start the game from Vodka's own launcher, not the Americas Launcher.
-
-## Features
-
-- **Player:** God Mode, health regeneration, armour, consumables, No Ragdoll, No Vehicle Ejection, Run Speed up to 5x,
-  Sprint Indoors, Super Jump with Explosive Landing, Unlimited Focus, invisibility, wanted level (up to 6 stars, with a
-  lock), Heat, Criminal Profile, Training Levels, Relationship, Swap Character, Noclip, First Person, cash and BuckMe
-- **Model Changer:** become any of 2,540 peds, 304 animals among them (with controls to attack, jump, call and fly);
-  Wear Their Look, Play as or Copy the Nearest NPC, Saved NPCs, Saved Character Looks, Restore Character
-- **Wardrobe:** the game's whole 6,311-piece catalog for Jason, Lucia and any ped, plus 10,001 NPC pieces (police, SWAT
-  and military gear, novelty masks, animal costumes); outfits saved 1:1, changes kept in your save, Add All to
-  Wardrobe, Character Looks, Take Off Everything, Body Layers, Body Shape (EXP)
-- **Weapons:** all 130 weapons and their 130 unique variants, with pictures; Customize Weapons (every part, finish,
-  colour and camo, with stats and the game's own builds); Saved Weapons and Loadouts (200 each, saved 1:1); No Spread
-  and No Recoil, infinite ammo, Aim Assist, explosive and incendiary rounds, one-hit kills
-- **Vehicles:** all 327 models by their real names, each with its picture from the game, every version and preset
-  (police, taxi, lifeguard...); a Mod Shop with every slot, part and rim style; Wheels & Tires, Saved Vehicles (up to
-  200), Brake Power, repair and performance, custom paint, nitrous, Police Siren, Auto Drive, Grip, Vehicle Jump, fuel
-  and keys. **Drivetrain & Sound:** manual gearbox and clutch, launch control, traction and stability control, exhaust
-  pops and burble, and a tachometer
-- **Spawner:** vehicles, peds and bodyguards who follow and fight for you; Spawn by Hash for anything the game has, by
-  hash or name; the Item Spawner's 1,627 items (STAKS cards, treasures, magazines, books, valuables, story items)
-- **Teleport:** to the waypoint or 1,414 named places, saved spots, coordinates, and undo; always lands on the ground
-- **World:** time and every weather, falling snow (EXP), Fix Game Weather, No Restricted Areas (EXP), Clear Area, Reveal
-  Map, traffic and ped density, riots, gravity
-- **Director tools:** freecam, Ghost Observer, Clean Recording Mode, slow motion, speedometer, ESP and minimap blips,
-  1,424 animations, NPC Inspector
-- **Spooner:** place, drag, rotate, freeze and attach objects, vehicles and peds from a free camera, with a searchable
-  browser of about 4,800 objects and every vehicle and ped; works on a controller too
-- **Sandbox:** 24 toys, from Tornado, Black Hole and Vehicle Gun to Super Punch, Telekinesis, Meteor Shower and Zombie
-  Mode
-- **Menu:** Search All (type to find anything in the menu), Favorites, Remember Options, Key Bindings, hotkeys on
-  keyboard or pad, 11 languages, themes, addons, the Workshop, and Reset Kerosene
-
-Every feature and its status: [docs/FEATURES.md](docs/FEATURES.md) and [kerosene.gg](https://kerosene.gg/#status).
-No badge means checked in game; **EXP** means built on game functions not yet confirmed in game (Settings >
-Experimental Options can lock them); **N/A** means the game has no function for it yet in 1.0.2.1. *Settings > Advanced
-> Diagnostics* checks them live.
-
-## Languages
-
-English, 简体中文, 한국어, Français, Deutsch, Italiano, Polski, Español (Latinoamérica), Português (Brasil), Русский and
-Türkçe. Choose one in **Settings > Language**, then reload the plugins. Every menu text is translated in each of them.
-Item, weapon, vehicle and clothing names are the game's own in each language where Kerosene has them; people's and
-places' names stay in English. To translate or fix a translation: [docs/TRANSLATING.md](docs/TRANSLATING.md).
-
-## Controls
-
-| | Keyboard | Pad (Xbox / PlayStation) |
-|---|---|---|
-| Open / close | your emulator's key (see Install)* | RB + d-pad left (R1 + left)* |
-| Move / change a value | Arrows (or Num 8 2 4 6) | d-pad |
-| Select / back | Enter (Num 5) / Backspace or - (Num 0) | A / B (cross / circle) |
-| Search All / Favorites | / on any page / = on any row (Shift+= for the page) | Main Menu > Search All / Favorites |
-| Noclip and freecam | WASD; Space or E up, Ctrl or Q down; Shift fast, Alt slow | sticks and triggers |
-| Hotkeys and Key Bindings | keys you choose* | two buttons you choose* |
-
-\* Change them in **Settings > Hotkeys** (addons' own: **Settings > Hotkeys > Addon Hotkeys**). The default keys avoid
-your emulator's own. The full list, and the Spooner's controls: the [hotkey docs](https://kerosene.gg/docs/#hotkeys).
-Xbox, PlayStation and Switch Pro pads work over USB or Bluetooth with nothing extra to install, and WASD still drives
-while the menu is open.
-
-## Workshop, themes and addons
-
-- **Workshop:** Main Menu > Workshop installs and updates themes and addons from
-  [kerosene.gg/workshop](https://kerosene.gg/workshop/). Every file is checked against a list kerosene.gg signs, and
-  your addon settings survive updates. To publish something there: [docs/WORKSHOP.md](docs/WORKSHOP.md).
-- **Themes:** pick one in Settings > Appearance > Theme, make your own in the Theme Studio, or write a `.ini` by hand
-  (the [themes guide](https://kerosene.gg/docs/themes/), also `Kerosene\themes\README.txt`).
-- **Addons:** plugins that add pages, spawn things, draw on screen and have hotkeys. Put the addon's `.asi` next to
-  `Kerosene.asi`, or install it from the Workshop; only install addons you trust. Making one takes one C header and two
-  functions: the [addons guide](https://kerosene.gg/docs/addons/), [docs/ADDONS.md](docs/ADDONS.md) and `examples\`
-  (addon API by [NaVAWU](https://github.com/NaVAWU), #30; spawning by [Kyuhl](https://github.com/Kyuhl), #102).
-
-## Building from source
-
-Install Visual Studio 2022 or newer (or the Build Tools) with **Desktop development with C++**, then double-click
-`build.bat`: it writes `build\Kerosene.asi` (the ViceHook SDK is in `sdk\vicehook`). `release.bat` makes the two zips
-and their SHA-256 list in `dist\`. On Linux or macOS, `make` builds the same `Kerosene.asi` with clang-cl and
-[xwin](https://github.com/Jake-Shadle/xwin) (saucecode's #118). The first build downloads the pinned SafetyHook 0.7.0
-source zip that Drivetrain & Sound uses (hash-checked; put it in `build\` to build offline). The code layout and research
-notes: [docs/DEVELOPING.md](docs/DEVELOPING.md).
-
-## Credits
-
-- [ViceHook](https://github.com/0x000NULL/vicehook) (MIT): the script hook Kerosene runs on (the zips include it).
-- ScriptHook VI's GTA VI NativeDB (CC BY 4.0): native names. ViceViewerVI / OpenVI-CE name list (MIT): model names.
-  vicerpf: the archive tool behind the data scripts.
-- [bcpack-rs](https://github.com/Ahmet-Dedeler/bcpack-rs) by Ahmet Dedeler (MIT OR Apache-2.0): the reader of the
-  game's picture store behind Vehicle Pictures (`src/ttpf.cpp` is a C++ port), with Microsoft's
-  [silicon-rans](https://github.com/microsoft/silicon-rans) (MIT) rANS tables.
-- [GTA VI Landmarks Data](https://map.gtadb.org) (CC BY 4.0) by gtadb.org and contributors: the positions in
-  `locations.txt` (reformatted, with regions and categories added).
-- [SafetyHook](https://github.com/cursey/safetyhook) by cursey (BSL-1.0), with
-  [Zydis](https://github.com/zyantific/zydis) and [Zycore](https://github.com/zyantific/zycore-c) (MIT): Drivetrain &
-  Sound's game callbacks.
-- [VIper Manual Transmission](https://github.com/viper-mods/mod-manual-transmission) by viper-community
-  (GPL-3.0-or-later): the research Drivetrain & Sound's gearbox, clutch, truck equipment and exhaust build on (none of
-  its code is in Kerosene); it credits bobinson for the request, tuning and playtesting.
-- Everyone who sent code, research, translations and reports: **[docs/CREDITS.md](docs/CREDITS.md)**. Thank you.
-
-`release\THIRD-PARTY.txt` has the details and licences. Kerosene is not affiliated with Rockstar Games or Take-Two. It
-is for story mode only and never touches online play. This repository contains no game files: the scripts in `tools/`
-read your own copy.
-
-## Licence
-
-Kerosene is MIT-licensed (`LICENSE`), copyright (c) 2026 ACDevkit and the Kerosene contributors. The official source is
-[github.com/ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene) (mirrored at
-[git.kerosene.gg/ACDevKit/Kerosene](https://git.kerosene.gg/ACDevKit/Kerosene)), and the official site is
-[kerosene.gg](https://kerosene.gg). Forks and rebuilds are welcome under the MIT terms: keep the copyright and
-permission notice in `LICENSE`, and keep the third-party credits above and in `release\THIRD-PARTY.txt`, which carry
-their own terms (the NativeDB and the landmarks data need attribution under CC BY 4.0). Third-party parts keep their own
-licences.
+感谢 ACDevkit、Kerosene 原作者和贡献者、中文翻译维护者及 ViceHook 开发者。原项目功能、致谢与相关依赖许可见 [上游 README](README.upstream.md) 和 [SDK 说明](sdk/vicehook/NOTICE.md)。

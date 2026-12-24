@@ -438,6 +438,9 @@ uint32_t presetOf(const Vehicle& v);  // the preset Kerosene put on a vehicle (0
 void spawnKey(uint64_t key, const std::string& label);  // Spawn by Hash (0.12.0): as the Spawner spawns (its rules)
 float baseHeight(const Entity& v);  // its origin's height above its wheels' base (the model's own size; 1 m when unknown)
 void bodyBounds(const Vehicle& v, Vector3& lo, Vector3& hi);  // cached model-space box, typical car on failure
+struct ExtraState { int power = 0, topSpeed = 0, brake = 0; float grip = 1.f; };  // smart tuning "extra" tier / undo
+ExtraState extraGet();
+void extraSet(int power, int topSpeed, int brake, float grip);
 }  // namespace vehicles
 namespace peds {
 int buildMenu();      // Player > Model Changer (0.11.0; the Peds page before)

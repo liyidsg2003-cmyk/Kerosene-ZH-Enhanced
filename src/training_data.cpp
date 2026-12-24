@@ -50,7 +50,8 @@ static_assert(sizeof(MapHeader) == 40 && sizeof(Entry) == 24 && offsetof(Owner, 
 constexpr unsigned scopes[] = {0x25350e5cu, 0xb3634b85u};
 struct Binding {
     uintptr_t map = 0;
-    unsigned slot = 0;
+    unsigned slot = 0, domain = 0;
+    uintptr_t target=0;
 };
 Arena arena{};
 Binding bound[2]{}, found[2]{};
@@ -101,7 +102,11 @@ bool headerAt(uintptr_t p, MapHeader &h) {
     return loadAt(p, h) && h.type == arena.mapType && h.stride == sizeof(Entry) && h.count && h.count <= h.capacity &&
            h.capacity <= 256 && arena.contains(p, sizeof(h) + h.capacity * sizeof(Entry));
 }
+#include "local_training.inl"
 bool resolve(Binding b, int who, Record &r, uintptr_t &field) {
+#ifdef _WIN32
+    if (b.target) return registry(b,who,r,field);
+#endif
     MapHeader h;
     Entry e;
     Owner owner;
@@ -110,9 +115,14 @@ bool resolve(Binding b, int who, Record &r, uintptr_t &field) {
         owner.scope != scopes[who] || !arena.contains(owner.physique, sizeof(uintptr_t) + sizeof(Record)))
         return false;
     field = owner.physique + sizeof(uintptr_t);
-    return loadAt(field, r) && r.character == characters[who] && allowed(who, Strength, r.strength) &&
-           allowed(who, Cardio, r.cardio) && r.weight >= 0 && r.weight <= 3 && r.body >= 0 &&
-           r.body <= 4 * highest(who, Strength) + 3 && r.focusLevel >= 0 && r.focusLevel <= 3 && r.focusPoints >= 0;
+    if(!loadAt(field,r)) return false;
+    if(validRecord(r,who)) return true;
+    static bool seen[2]{};
+    if(!seen[who] && r.character==characters[who]) {
+        seen[who]=true;
+        util::log("training: invalid %d body=%d weight=%d strength=%d/%d/%d cardio=%d/%d/%d focus=%d/%d",who,r.body,r.weight,r.strength.level,r.strength.points,r.strength.sessions,r.cardio.level,r.cardio.points,r.cardio.sessions,r.focusLevel,r.focusPoints);
+    }
+    return false;
 }
 void inspectMap(uintptr_t p) {
     MapHeader h;
@@ -274,6 +284,12 @@ unsigned ready(double now, unsigned wanted) {
     mask = 0;
     for (int who = 0; who < 2; ++who) {
         bound[who] = ambiguous[who] ? Binding{} : found[who];
+#ifdef _WIN32
+        if (!bound[who].map && (wanted & (1u<<who))) {
+            bound[who]=findRegistry(who);
+            util::log("training: %s registry=%d ambiguousMap=%d",who?"Lucia":"Jason",int(bound[who].target!=0),int(ambiguous[who]));
+        }
+#endif
         if (resolve(bound[who], who, r, addr))
             mask |= 1u << who;
         found[who] = {};
@@ -311,7 +327,7 @@ bool write(int who, Skill skill, Value desired) {
                                                       : offsetof(Record, focusLevel));
     if (!(old == desired) && !replaceBytes(field, &old, &desired, bytes))
         return false;
-    if (skill == Strength) {
+    if (skill == Strength && r.weight>=0 && r.weight<=3 && r.body>=0 && r.body<=4*highest(who,Strength)+3) {
         // Types 0..15 cover four strength and four weight grades. Lucia's
         // fifth strength grade has just one presentation, type 16, at any weight.
         const int shape = std::min(16, 4 * desired.level + r.weight);

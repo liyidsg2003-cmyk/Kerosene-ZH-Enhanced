@@ -11,6 +11,69 @@
 // 0.13.0: text boxes with a caret, held keys repeating and the keyboard layout's characters, typed into in place on a
 // page (Search All), and kept from everything else while open (the game window's key messages too); rows named by where
 // they are (RowRef, each page's chain of links) for Favorites and Search All; / and = as the menu's keys.
+#include <cstdint>
+#include <functional>
+#include <string>
+
+// Description helpers shared by the menu and tests/menu_desc_perf_test.cpp (which includes this file with
+// KEROSENE_MENU_DESC_TEST to compile only these helpers). The selected row is evaluated once; every other row
+// contributes its static text for page measurement and the page signature.
+namespace ui {
+namespace desc_detail {
+template <typename ItemT>
+inline std::string evaluatedSelected(const ItemT* cur) {
+    if (!cur) return {};
+    return cur->descNow ? cur->descNow() : cur->desc;
+}
+template <typename ItemT>
+struct SelectedDescription {
+    const ItemT* cur = nullptr;
+    std::string base;
+    std::string text;
+};
+template <typename ItemT>
+inline SelectedDescription<ItemT> selectedDescription(const std::vector<ItemT>& items, size_t sel) {
+    SelectedDescription<ItemT> d;
+    if (sel < items.size()) {
+        d.cur = &items[sel];
+        d.base = evaluatedSelected(d.cur);
+        d.text = d.base;
+    }
+    return d;
+}
+template <typename ItemT>
+inline const std::string& rowBase(const ItemT& it, const SelectedDescription<ItemT>& d) {
+    return d.cur == &it ? d.text : it.desc;
+}
+enum class Tone { Neutral, Good, Bad };
+inline Tone tone(const std::string& line) {
+    auto has = [&](const char* s) { return line.find(s) != std::string::npos; };
+    if (has("有取舍") || has("未知") || has("不变") || has("保持") || has("→ 平") || has("→平") ||
+        has("没有变化") || has("无变化") || has("不等于") || has("不代表") ||
+        has("trade-off") || has("unknown") || has("unchanged") || has("no change"))
+        return Tone::Neutral;
+    if (has("↑↓") || has("↑ ↓")) return Tone::Neutral;
+    bool good = has("↑") || has("优") || has("升") || has("更强") || has("提升") || has("增加") || has("better") || has("higher");
+    bool bad = has("↓") || has("弱") || has("降") || has("更差") || has("减少") || has("worse") || has("lower");
+    if (good && bad) return Tone::Neutral;  // a line naming both sides is a trade-off
+    if (good) return Tone::Good;
+    if (bad) return Tone::Bad;
+    return Tone::Neutral;
+}
+// Keep the theme's alpha; only tint the RGB channels for the per-line hint.
+inline uint32_t colored(uint32_t base, Tone t) {
+    if (t == Tone::Good) return 0x7CE38B00u | (base & 0xFFu);
+    if (t == Tone::Bad) return 0xFF7A7A00u | (base & 0xFFu);
+    return base;
+}
+}  // namespace desc_detail
+}  // namespace ui
+
+
+#ifdef KEROSENE_MENU_DESC_TEST
+// The counting test compiles only the shared helpers above.
+#else
+
 #include "kerosene.h"
 #include "tap_rescue.h"
 #include "dpad_axis.h"
@@ -33,6 +96,7 @@
 #include <unordered_set>
 #include <mutex>
 
+namespace vshop {void endLive(bool);bool liveChoice(const ui::Item&);}
 namespace ui {
 
 Settings settings;
@@ -1384,6 +1448,11 @@ static void refreshThemeLists(const std::vector<std::string>& names) {
             if (it.i == &settings.accent) it.opts = names;
 }
 int currentMenu() { return g_nav.empty() ? -1 : g_nav.back().menu; }
+const Item* liveSelected(){
+    if(!g_open||g_nav.empty())return nullptr;
+    auto& f=g_nav.back();auto& items=get(f.menu).items;
+    return size_t(f.sel)<items.size()?&items[f.sel]:nullptr;
+}
 std::string pageName(int id) {
     if (id < 0 || id >= int(g_menus.size())) return std::string();
     const Menu& m = g_menus[size_t(id)];
@@ -1435,6 +1504,7 @@ Menu& Menu::info(std::string l, std::string d, std::function<std::string()> v) {
 Menu& Menu::exp() { if (!items.empty()) items.back().badge = Badge::Exp; return *this; }
 Menu& Menu::na() { if (!items.empty()) items.back().badge = Badge::NA; return *this; }
 Menu& Menu::val(std::function<std::string()> v) { if (!items.empty()) items.back().value = std::move(v); return *this; }
+Menu& Menu::desc(std::function<std::string()> d) { if (!items.empty()) items.back().descNow = std::move(d); return *this; }
 Menu& Menu::noWrap() { if (!items.empty()) items.back().wrap = false; return *this; }
 Menu& Menu::onEnter(std::function<void()> fn) { if (!items.empty()) items.back().enter = std::move(fn); return *this; }
 Menu& Menu::noSave() { if (!items.empty()) items.back().remember = false; return *this; }
@@ -1668,6 +1738,7 @@ Menu& Menu::right(std::function<void()> fn, std::string hint) {
 }
 
 static void runRebuild(int id) {
+    if(currentMenu()==id)vshop::endLive(false);
     Menu& m = get(id);
     if (m.rebuild) {
         g_building.push_back(id);
@@ -1713,6 +1784,7 @@ static Chain chainFor(int id) {
 }
 
 void push(int id) {
+    vshop::endLive(true);
     if (id < 0 || id >= int(g_menus.size())) return;
     if (thisVersion(g_menus[size_t(id)].newIn)) seeNew(pageId(id));  // a new page, opened: its NEW tag has done its job
     Chain chain = chainFor(id);
@@ -1721,6 +1793,7 @@ void push(int id) {
     g_snap = true;
 }
 void pop() {
+    vshop::endLive(true);
     if (g_nav.size() > 1) {
         playSfx(SfxBack);
         g_nav.pop_back();
@@ -1748,6 +1821,7 @@ namespace {
 std::function<void(int, int)> g_pick;  // pickRow (Key Bindings): the next Enter / A on a row picks it instead of running it
 }  // namespace
 void close() {
+    vshop::endLive(true);
     if (g_open) playSfx(SfxClose);
     g_open = false;
     g_blockLinger = true;
@@ -2968,6 +3042,8 @@ static void rescueTaps() {
     g_rescue.prune(t);
 }
 
+#include "pad_filter.h"
+#include "menu_input_gate.h"
 static void updateInput(double now) {
     overlayWatch(now, isOpen());
     pollPad();
@@ -3016,15 +3092,25 @@ static void updateInput(double now) {
         return -1;
     };
     auto navPad = [&](int vk, WORD bit) -> std::pair<bool, bool> {
-        if ((menuPad & bit) && (livePad & (menuPad & ~bit))) return {false, false};
-        if (!s_axis.allowed(padDir(vk))) return {false, false};
-        return {g_down[vk] && live(vk), g_pressedNow[vk] && live(vk)};
+        static PadFilter filters[256];
+        if (((menuPad & bit) && (livePad & (menuPad & ~bit))) || !s_axis.allowed(padDir(vk))) {
+            filters[vk].take(now,false,false,false);
+            return {false,false};
+        }
+        const bool held = g_down[vk] && live(vk);
+        const bool edge = g_pressedNow[vk] && live(vk);
+
+        auto &filter=filters[vk];
+        const bool press=filter.take(now,held,edge,vk==VK_GAMEPAD_A || vk==VK_GAMEPAD_B,vk==VK_GAMEPAD_B);
+        return {held && filter.armed,press};
     };
+    bool viaPad[B_COUNT]={};
     auto raw = [&](int b) -> std::pair<bool, bool> {  // {held, pressed this frame}
         auto any = [&](std::initializer_list<int> vks, int padVk, WORD padBit) {
             bool h = false, p = false;
             for (int vk : vks) { h = h || (g_down[vk] && live(vk)); p = p || (g_pressedNow[vk] && live(vk)); }
             const auto pd = navPad(padVk, padBit);
+            viaPad[b]=pd.second||pd.first;
             return std::make_pair(h || pd.first, p || pd.second);
         };
         switch (b) {
@@ -3039,6 +3125,7 @@ static void updateInput(double now) {
             // The menu hotkey, or its pad combo (RB + d-pad LEFT unless you picked another; ViceMenu uses RB + d-pad right).
             const bool pad = !g_capturing && padComboHeld(menuPad);
             const bool padP = !g_capturing && comboPressed(menuPad);
+            viaPad[b]=padP||pad;
             const int key = hotkey(Hotkey::Menu);
             const bool kb = !textInputActive();  // a letter or digit menu key while you type a name is text, not the menu
             return {(kb && g_down[key]) || pad, (kb && g_pressedNow[key]) || padP};
@@ -3049,6 +3136,9 @@ static void updateInput(double now) {
     for (int b = 0; b < B_COUNT; ++b) {
         auto [held, pressed] = raw(b);
         BtnState& s = g_btn[b];
+        static menuinput::Gate gates[B_COUNT];
+        static_assert(B_UP==0&&B_RIGHT==3&&B_SELECT==4&&B_BACK==5&&B_TOGGLE==6);
+        pressed=gates[b].take(now,held,pressed,viaPad[b],b);
         if (g_btnSwallow[b]) {  // the Backspace (Enter...) that was typing: not the menu's, even held
             if (held) { s.pressed = s.fired = false; s.down = held; continue; }
             g_btnSwallow[b] = false;
@@ -3057,9 +3147,9 @@ static void updateInput(double now) {
         s.fired = false;
         if (pressed) {
             s.downAt = now;
-            s.nextAt = now + kRepeatDelay;
+            s.nextAt = now + ((b <= B_RIGHT && padHeld[b]) ? 0.43 : kRepeatDelay);
             s.fired = true;
-        } else if (held && s.down && now >= s.nextAt) {
+        } else if (b<=B_RIGHT && gates[b].repeat && held && s.down && now >= s.nextAt) {
             bool stuck = false;  // 0.13.1: repeating for kRepeatMost: its keyboard keys aren't the menu's till let go
             if (b < B_TOGGLE && now - s.downAt > kRepeatMost)
                 for (int vk : kBtnKeys[b])
@@ -3068,7 +3158,7 @@ static void updateInput(double now) {
                 held = raw(b).first;  // a pad button held as well still counts
                 s.downAt = s.nextAt = now + kRepeatDelay;
             } else {
-                s.nextAt = now + ((now - s.downAt) > kFastAfter ? kRepeatFast : kRepeatRate);
+                s.nextAt = now + ((b <= B_RIGHT && padHeld[b]) ? (now-s.downAt > kFastAfter ? 0.065 : 0.108) : ((now - s.downAt) > kFastAfter ? kRepeatFast : kRepeatRate));
                 s.fired = true;  // one step per frame at most: holding never skips a row
             }
         }
@@ -4363,6 +4453,15 @@ std::vector<std::string> wrap(const std::string& s, float maxW, float size, size
             const size_t n = std::min(u8len(static_cast<unsigned char>(w[i])), w.size() - i);
             const std::string ch = w.substr(i, n);
             i += n;
+            if(ch=="\r")continue;
+            if(ch=="\n"){
+                if(!run.empty()){placeRun(run,space);run.clear();}
+                if(!overflow&&!cur.empty()){
+                    lines.push_back(cur);cur.clear();
+                    if(lines.size()>=maxLines)overflow=true;
+                }
+                space=false;continue;
+            }
             if (utf8Units(ch) < 2.f) { run += ch; continue; }
             if (!run.empty()) { placeRun(run, space); space = false; run.clear(); }
             place(ch, space);
@@ -4681,8 +4780,12 @@ void activate(Item& it) {
         break;
     case Type::Link:
         if (it.badge == Badge::NA) { gateExperimental(it); break; }
-        if (it.fn) it.fn();
-        push(it.target);
+        {
+            const int target=it.target;
+            auto before=it.fn; // may refresh and invalidate it
+            if(before)before();
+            push(target);
+        }
         break;
     case Type::Info:
         if (it.badge == Badge::NA) gateExperimental(it);
@@ -4715,6 +4818,8 @@ bool menuKey(int vk1, int vk2) {
 
 void navigate() {
     if (g_nav.empty()) return;
+    menuinput::resolve(g_btn);
+    if(g_btn[B_BACK].pressed){pop();return;}
     if (!g_pick && !g_capturing && menuKey(VK_OEM_2, VK_DIVIDE)) {  // / : Search All, typing
         search::open(true);
         return;
@@ -4767,10 +4872,26 @@ void navigate() {
             }
             return;
         }
+        if(!it.adjustable()&&vshop::liveChoice(it)&&(g_btn[B_LEFT].fired||g_btn[B_RIGHT].fired)){
+            int next=f.sel+(g_btn[B_LEFT].fired?-1:1);
+            if(next>=0&&next<n&&vshop::liveChoice(items[size_t(next)])){
+                f.sel=next;clampScroll(f,n);playSfx(SfxNav);
+            }
+            return;
+        }
         if (it.adjustable()) {
             // One of the two: an adjustment may refresh the page, and `it` is gone after that.
-            if (g_btn[B_LEFT].fired) adjust(it, -1);
-            else if (g_btn[B_RIGHT].fired) adjust(it, +1);
+            auto moveSlider=[&](int dir,double held){
+                // Accelerate only long numeric ranges. Menus, toggles and
+                // actions always retain one event per input.
+                double steps=it.type==Type::Int&&it.istep>0?(double(it.imax)-it.imin)/it.istep:
+                    it.type==Type::Float&&it.fstep>0?(double(it.fmax)-it.fmin)/it.fstep:0.;
+                int stride=steps>=100&&held>=1.5?10:steps>=60&&held>=.75?3:1;
+                adjust(it,dir*stride);
+            };
+            if(g_btn[B_LEFT].fired)moveSlider(-1,util::now()-g_btn[B_LEFT].downAt);
+            else if(g_btn[B_RIGHT].fired)moveSlider(1,util::now()-g_btn[B_RIGHT].downAt);
+            if(g_btn[B_LEFT].fired||g_btn[B_RIGHT].fired)return;
         } else if (n > th::MaxVisible) {
             // Long lists: Left / Right jump a page.
             int page = th::MaxVisible - 1;
@@ -4786,7 +4907,7 @@ void navigate() {
         }
         if (g_btn[B_SELECT].pressed) { activate(items[size_t(f.sel)]); return; }  // may push / pop
     }
-    if (g_btn[B_BACK].pressed) pop();
+
 }
 std::string valueText(const Item& it);  // Rendering, below
 
@@ -5896,16 +6017,25 @@ void drawMenu() {
     // gets a little smaller, down to 80%, and if even that is too tall it's all shown anyway. Worked out once per page
     // (its rows, width, size and room), and each row's text wrapped once per text, not every frame.
     const Item* cur = n > 0 ? &m.items[size_t(f.sel)] : nullptr;
-    auto rowDesc = [&](const Item* it) {  // a row's description as the box shows it (before the theme's case)
-        std::string d = it ? it->desc : i18n::tr("Nothing here yet.");
+    desc_detail::SelectedDescription<Item> selected =
+        desc_detail::selectedDescription(m.items, n > 0 ? size_t(f.sel) : size_t(-1));
+    auto decorate = [&](const Item* it, std::string d) {  // a row's description as the box shows it (before the theme's case)
         if (it && tagsOn() && thisVersion(it->newIn)) d = util::fmt(i18n::tr("New in %s.").c_str(), it->newIn) + " " + d;
         if (it && it->badge == Badge::Exp)
             d += settings.experimental ? "  [" + i18n::tr("EXP: built on natives not yet checked in game") + "]"
                                        : "  [" + i18n::tr("EXP: locked, see Settings") + "]";
         return d;
     };
-    std::string desc = rowDesc(cur);
+    // Only the selected row's dynamic description is evaluated per frame. Its result is reused by the page
+    // signature and the page measurement; every other row contributes its static text there (no slot reads).
+    if (cur) selected.text = decorate(cur, selected.base);
+    const std::string curRowText = cur ? selected.text : decorate(nullptr, i18n::tr("Nothing here yet."));
+    if (!cur) selected.text = curRowText;
+    std::string desc = curRowText;
     if (jobs::busy()) desc = i18n::tr("Working: ") + i18n::tr(jobs::current()) + "...   " + desc;
+    if(!settings.compareDetail){
+        for(auto& ch:desc)if(ch=='\r'||ch=='\n')ch=' ';
+    }
     desc = cased(desc, sDesc.textCase);
     const float descPadX = sDesc.padX >= 0.f ? sDesc.padX : th::PadX, descPadY = sDesc.padY >= 0.f ? sDesc.padY : PY(6);
     const float descW = w - descPadX * 2.f - PX(6);
@@ -5920,15 +6050,18 @@ void drawMenu() {
         auto mix = [](size_t h, size_t v) { return h ^ (v + size_t(0x9E3779B97F4A7C15ull) + (h << 6) + (h >> 2)); };
         size_t sig = mix(mix(mix(std::hash<int>{}(f.menu), size_t(n)), size_t(tagsOn()) | size_t(settings.experimental) << 1),
                          mix(size_t(sDesc.textCase), size_t(g_allSeenPatches)));
-        for (const Item& it : m.items)
-            sig = mix(sig, mix(std::hash<std::string>{}(it.desc), size_t(reinterpret_cast<uintptr_t>(it.newIn)) ^ size_t(it.badge)));
+        for (const Item& it : m.items) {
+            const std::string& text = desc_detail::rowBase(it, selected);
+            sig = mix(sig, mix(std::hash<std::string>{}(text), size_t(reinterpret_cast<uintptr_t>(it.newIn)) ^ size_t(it.badge)));
+        }
         if (sig != s_pageSig || descW != s_pageW || std::fabs(room - s_pageRoom) > 0.002f || s_pageBase != th::TextDesc ||
             s_pagePad != descPadY || s_pageFont != sDesc.font) {
             TextScope ts(sDesc);  // measured in the description's font
             std::vector<std::string> texts;  // each different text once
             texts.reserve(m.items.size() + 1);
-            for (const Item& it : m.items) texts.push_back(cased(rowDesc(&it), sDesc.textCase));
-            if (texts.empty()) texts.push_back(cased(rowDesc(nullptr), sDesc.textCase));
+            for (const Item& it : m.items)
+                texts.push_back(cased(desc_detail::rowBase(it, selected), sDesc.textCase));
+            if (texts.empty()) texts.push_back(cased(cur ? curRowText : i18n::tr("Nothing here yet."), sDesc.textCase));
             std::sort(texts.begin(), texts.end());
             texts.erase(std::unique(texts.begin(), texts.end()), texts.end());
             // A long list (Search All, the catalogs): the widest 64 texts, which are the ones that take the most lines.
@@ -5960,9 +6093,11 @@ void drawMenu() {
     static float s_descW = -1.f, s_descSize = 0.f;
     static int s_descFont = 0;
     static std::vector<std::string> s_lines;
+    static double descriptionSince=0;
     if (desc != s_descKey || descW != s_descW || s_descSize != s_pageSize || s_descFont != sDesc.font) {
         TextScope ts(sDesc);
-        s_lines = wrap(desc, descW, s_pageSize, size_t(-1));
+        descriptionSince=util::now();
+        s_lines = wrap(desc, descW*.97f, s_pageSize, size_t(-1));
         s_descKey = desc;
         s_descW = descW;
         s_descSize = s_pageSize;
@@ -5970,10 +6105,16 @@ void drawMenu() {
     }
     const std::vector<std::string>& lines = s_lines;
     const float descSize = s_descSize;
-    const float lineH = descSize * 1.38f;
-    // Never shorter than the page's longest (a "Working: ..." note or a text past the widest 64 can be longer).
-    float descH = descPadY * 2.f + lineH * float(std::max<size_t>(std::max<size_t>(lines.size(), 1), s_pageLines));
-    if (sDesc.height >= 0.f) descH = std::max(descH, sDesc.height);
+    const float lineH = descSize * 1.55f;
+    // Reserve only the selected description. Long entries cycle in full pages
+    // rather than overlapping the footer or clipping their last lines.
+    const size_t descCap=size_t(std::clamp(int((room-2*descPadY)/std::max(.0001f,lineH)),1,settings.compareDetail?6:4));
+    const size_t pages=std::max<size_t>(1,(lines.size()+descCap-1)/descCap);
+    const size_t page=size_t(std::max(0.,util::now()-descriptionSince)/(2.+double(descCap)*1.2))%pages;
+    const size_t startLine=page*descCap;
+    const size_t visibleLines=std::min(descCap,std::max<size_t>(1,lines.size()));
+    float descH=descPadY*2.f+lineH*float(visibleLines);
+    if(sDesc.height>=0.f)descH=std::max(descH,std::min(room,sDesc.height));
     float yEnd = yDesc;
     if (sDesc.visible) yEnd += descH;
     const float fh = th::FooterRowH;
@@ -6329,8 +6470,12 @@ void drawMenu() {
         rect(x, y + PY(6), PX(2), descH - PY(12), acc2);
         const int da = sDesc.align < 0 ? 0 : sDesc.align;
         const float dx = da == 1 ? x + w * 0.5f : da == 2 ? x + w - descPadX : x + descPadX + PX(4);
-        for (size_t i = 0; i < lines.size(); ++i)
-            label(lines[i], dx, y + descPadY + lineH * (float(i) + 0.5f), descSize, sDesc.text, sDesc.textShadow, da);
+        for(size_t j=0;j<visibleLines&&startLine+j<lines.size();++j){
+            const auto& line=lines[startLine+j];
+            const uint32_t lineCol=desc_detail::colored(sDesc.text,desc_detail::tone(line));
+            label(line,dx,y+descPadY+lineH*(float(j)+.5f),descSize,lineCol,sDesc.textShadow,da);
+        }
+        if(pages>1)rect(x+w*(float(page)+.5f)/float(pages)-w/(2.f*float(pages)),y+descH-PY(2),w/float(pages),PY(2),acc2);
         drawBorder(sDesc, x, y, w, descH);
         y += descH;
     }
@@ -6770,8 +6915,12 @@ void tick(double now, float dt) {
         if (g_text.active) textInputFrame(now);
         pads::block(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV);  // typing: every key
     } else {
+        const int beforeMenu=currentMenu();const auto beforeDepth=g_nav.size();
         if (g_btn[B_TOGGLE].pressed) { if (g_open) close(); else open(); }
         else if (g_open) navigate();
+        if(g_btn[B_TOGGLE].pressed||beforeMenu!=currentMenu()||beforeDepth!=g_nav.size()){
+            for(int i=B_UP;i<=B_BACK;++i)if(g_btn[i].down)g_btnSwallow[i]=true;
+        }
         newTick(now);
         // Every key while a hotkey is being set, and (0.11.0) while the Esc that cleared one is held and half a second
         // after: Esc is the game's pause menu. 0.13.0: and while a key held when a text box closed is still held.
@@ -6811,3 +6960,4 @@ void tick(double now, float dt) {
 }
 
 }  // namespace ui
+#endif  // KEROSENE_MENU_DESC_TEST

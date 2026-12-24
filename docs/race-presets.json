@@ -1,0 +1,379 @@
+[
+  {
+    "name": "街头跑车 / 城市计时",
+    "vehicle": "汽车公路",
+    "series": [
+      "VC 街头赛",
+      "计时与特技"
+    ],
+    "goal": "中高动力，兼顾急弯和刹车",
+    "notes": "多弯街道先试运动胎，避开过低悬挂，减少路缘托底。",
+    "tyre": 13,
+    "alternate": 10,
+    "height": -0.02,
+    "engine": 3,
+    "gearbox": 3,
+    "rebound": 0.116,
+    "compression": 0.07,
+    "brake": 0.08,
+    "steering": 1.31
+  },
+  {
+    "name": "雨天柏油",
+    "vehicle": "汽车公路",
+    "series": [
+      "VC 街头赛",
+      "Gellhorn 国际赛道",
+      "Boone 淘汰赛",
+      "计时与特技"
+    ],
+    "goal": "温和动力，适中制动，保留车高",
+    "notes": "标准公路胎比运动胎受雨水影响小，保留现有高度。",
+    "tyre": 10,
+    "alternate": 7,
+    "height": null,
+    "engine": 2,
+    "gearbox": 2,
+    "rebound": 0.073,
+    "compression": 0.06,
+    "brake": 0.04,
+    "steering": 0.95
+  },
+  {
+    "name": "乡村砂石 / 矿区拉力",
+    "vehicle": "汽车越野",
+    "series": [
+      "乡村越野赛",
+      "计时与特技"
+    ],
+    "goal": "略升高，兼顾碎石起伏和高速路段",
+    "notes": "拉力沙地胎兼顾砂石与柏油，碎石更多可选全地形。",
+    "tyre": 7,
+    "alternate": 4,
+    "height": 0.045,
+    "engine": 3,
+    "gearbox": 3,
+    "rebound": 0.1,
+    "compression": 0.06,
+    "brake": 0.04,
+    "steering": 0.95
+  },
+  {
+    "name": "硬石爬坡 / 混合山路",
+    "vehicle": "汽车越野",
+    "series": [
+      "乡村越野赛",
+      "泥地俱乐部",
+      "计时与特技"
+    ],
+    "goal": "升高底盘，留出急弯转角",
+    "notes": "硬路与砂石交替，选择全地形胎并略微升高。",
+    "tyre": 4,
+    "alternate": 7,
+    "height": 0.075,
+    "engine": 3,
+    "gearbox": 2,
+    "rebound": 0.073,
+    "compression": 0.06,
+    "brake": 0.04,
+    "steering": 1.31
+  },
+  {
+    "name": "湿地 / 沼泽冲刺",
+    "vehicle": "汽车越野",
+    "series": [
+      "乡村越野赛",
+      "泥地俱乐部"
+    ],
+    "goal": "柔和动力和悬挂，适合低速泥泞路",
+    "notes": "泥地胎在本组雨水、越野损失小。轮胎不能增加涉水深度。",
+    "tyre": 1,
+    "alternate": 4,
+    "height": 0.09,
+    "engine": 2,
+    "gearbox": 2,
+    "rebound": 0.05,
+    "compression": 0.05,
+    "brake": 0.02,
+    "steering": 1.31
+  },
+  {
+    "name": "普通组 / 铺装赛道",
+    "vehicle": "汽车公路",
+    "series": [
+      "Gellhorn 国际赛道"
+    ],
+    "goal": "高动力，降低车身，加强制动",
+    "notes": "干燥柏油可用赛道胎。多弯且路况复杂时可试运动胎。",
+    "tyre": 19,
+    "alternate": 13,
+    "height": -0.03,
+    "engine": 4,
+    "gearbox": 3,
+    "rebound": 0.116,
+    "compression": 0.07,
+    "brake": 0.08,
+    "steering": 0.95
+  },
+  {
+    "name": "超跑组 / 圈速",
+    "vehicle": "汽车公路",
+    "series": [
+      "Gellhorn 国际赛道",
+      "计时与特技"
+    ],
+    "goal": "低车身，偏硬悬挂，重刹优先",
+    "notes": "干地优先赛道胎，公路损失低。雨天和砂石损失大。",
+    "tyre": 19,
+    "alternate": 13,
+    "height": -0.04,
+    "engine": 4,
+    "gearbox": 3,
+    "rebound": 0.159,
+    "compression": 0.08,
+    "brake": 0.12,
+    "steering": 0.95
+  },
+  {
+    "name": "直线加速 / Dragway",
+    "vehicle": "汽车公路",
+    "series": [
+      "Gellhorn 国际赛道",
+      "泥地俱乐部",
+      "计时与特技"
+    ],
+    "goal": "动力优先，保留车高，适中制动",
+    "notes": "干燥直线先试直线胎，雨天损失高。未实测起步时间。",
+    "tyre": 16,
+    "alternate": 13,
+    "height": null,
+    "engine": 4,
+    "gearbox": 3,
+    "rebound": 0.15,
+    "compression": 0.07,
+    "brake": 0.06,
+    "steering": 0.95
+  },
+  {
+    "name": "短道淘汰 / 铺装",
+    "vehicle": "汽车公路",
+    "series": [
+      "Boone 淘汰赛"
+    ],
+    "goal": "低车身，大转角，侧重入弯制动",
+    "notes": "弯道密集先试运动胎，保留路缘余量。平整干地可试赛道胎。",
+    "tyre": 13,
+    "alternate": 19,
+    "height": -0.02,
+    "engine": 3,
+    "gearbox": 3,
+    "rebound": 0.116,
+    "compression": 0.07,
+    "brake": 0.08,
+    "steering": 1.31
+  },
+  {
+    "name": "短道淘汰 / 土路",
+    "vehicle": "汽车越野",
+    "series": [
+      "Boone 淘汰赛"
+    ],
+    "goal": "略升高，大转角，应对连续土弯",
+    "notes": "松散土路用全地形胎，泥泞时换泥地胎。",
+    "tyre": 4,
+    "alternate": 1,
+    "height": 0.04,
+    "engine": 3,
+    "gearbox": 2,
+    "rebound": 0.1,
+    "compression": 0.06,
+    "brake": 0.04,
+    "steering": 1.31
+  },
+  {
+    "name": "泥地竞速 / 泥地挑战",
+    "vehicle": "汽车越野",
+    "series": [
+      "泥地俱乐部"
+    ],
+    "goal": "升高底盘，兼顾动力与起伏",
+    "notes": "泥卡车、四轮 ATV 优先泥地胎。适度升高以防车底擦地。",
+    "tyre": 1,
+    "alternate": 4,
+    "height": 0.075,
+    "engine": 3,
+    "gearbox": 3,
+    "rebound": 0.073,
+    "compression": 0.06,
+    "brake": 0.04,
+    "steering": 0.95
+  },
+  {
+    "name": "跋山爬坡 / 松土陡坡",
+    "vehicle": "汽车越野",
+    "series": [
+      "乡村越野赛",
+      "泥地俱乐部",
+      "计时与特技"
+    ],
+    "goal": "高底盘，大转角，偏软悬挂",
+    "notes": "泥地胎配高底盘。升高增加离地间隙，也可能降低侧向稳定性。",
+    "tyre": 1,
+    "alternate": 4,
+    "height": 0.15,
+    "engine": 3,
+    "gearbox": 2,
+    "rebound": 0.05,
+    "compression": 0.05,
+    "brake": 0.02,
+    "steering": 1.31
+  },
+  {
+    "name": "椭圆赛 / 椭圆挑战",
+    "vehicle": "汽车越野",
+    "series": [
+      "泥地俱乐部"
+    ],
+    "goal": "小幅升高，中等动力，适合连续弯",
+    "notes": "土质椭圆先试全地形，泥泞换泥地胎。铺装椭圆按公路赛选。",
+    "tyre": 4,
+    "alternate": 1,
+    "height": 0.03,
+    "engine": 3,
+    "gearbox": 3,
+    "rebound": 0.1,
+    "compression": 0.06,
+    "brake": 0.04,
+    "steering": 0.95
+  },
+  {
+    "name": "滞空时间 / 特技跳跃",
+    "vehicle": "汽车越野",
+    "series": [
+      "泥地俱乐部",
+      "计时与特技"
+    ],
+    "goal": "提高车高和压缩阻尼，给落地留余量",
+    "notes": "土坡起跳选全地形，落地留间隙。滞空还取决于速度与坡度。",
+    "tyre": 4,
+    "alternate": 13,
+    "height": 0.06,
+    "engine": 4,
+    "gearbox": 3,
+    "rebound": 0.159,
+    "compression": 0.12,
+    "brake": 0.06,
+    "steering": 0.95
+  },
+  {
+    "name": "摩托街道 / 雨天",
+    "vehicle": "摩托车",
+    "series": [
+      "Gellhorn 国际赛道",
+      "计时与特技"
+    ],
+    "goal": "温和动力，适中制动",
+    "notes": "公路摩托胎比运动摩托胎受雨水影响小。",
+    "tyre": 23,
+    "alternate": 24,
+    "height": null,
+    "engine": 2,
+    "gearbox": 2,
+    "rebound": 0.073,
+    "compression": 0.06,
+    "brake": 0.04,
+    "steering": null
+  },
+  {
+    "name": "摩托组 / 铺装计时",
+    "vehicle": "摩托车",
+    "series": [
+      "Gellhorn 国际赛道",
+      "计时与特技"
+    ],
+    "goal": "高动力，侧重制动",
+    "notes": "干地弯道、直线计时选运动摩托胎。湿滑路面换公路摩托胎。",
+    "tyre": 24,
+    "alternate": 23,
+    "height": null,
+    "engine": 4,
+    "gearbox": 3,
+    "rebound": 0.116,
+    "compression": 0.07,
+    "brake": 0.08,
+    "steering": null
+  },
+  {
+    "name": "越野摩托 / 泥地跳台",
+    "vehicle": "摩托车",
+    "series": [
+      "泥地俱乐部",
+      "计时与特技"
+    ],
+    "goal": "中等动力，偏软悬挂",
+    "notes": "越野摩托胎适合泥地、山坡和土坡跳台，柏油路损失大。",
+    "tyre": 25,
+    "alternate": null,
+    "height": null,
+    "engine": 3,
+    "gearbox": 2,
+    "rebound": 0.05,
+    "compression": 0.05,
+    "brake": 0.02,
+    "steering": null
+  },
+  {
+    "name": "自行车公路计时",
+    "vehicle": "自行车",
+    "series": [
+      "自行车路况"
+    ],
+    "goal": "只换自行车胎",
+    "notes": "铺装路优先公路自行车胎。",
+    "tyre": 29,
+    "alternate": 28,
+    "height": null,
+    "engine": null,
+    "gearbox": null,
+    "rebound": null,
+    "compression": null,
+    "brake": null,
+    "steering": null
+  },
+  {
+    "name": "自行车混合路线",
+    "vehicle": "自行车",
+    "series": [
+      "自行车路况"
+    ],
+    "goal": "只换自行车胎",
+    "notes": "通用胎适合铺装和零碎土路。",
+    "tyre": 28,
+    "alternate": 29,
+    "height": null,
+    "engine": null,
+    "gearbox": null,
+    "rebound": null,
+    "compression": null,
+    "brake": null,
+    "steering": null
+  },
+  {
+    "name": "山地自行车",
+    "vehicle": "自行车",
+    "series": [
+      "自行车路况"
+    ],
+    "goal": "只换自行车胎",
+    "notes": "松土山地优先越野自行车胎。",
+    "tyre": 27,
+    "alternate": 28,
+    "height": null,
+    "engine": null,
+    "gearbox": null,
+    "rebound": null,
+    "compression": null,
+    "brake": null,
+    "steering": null
+  }
+]

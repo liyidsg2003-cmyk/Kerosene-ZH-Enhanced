@@ -12,9 +12,13 @@
 #include <cmath>
 #include <memory>
 
+#ifdef _WIN32
+namespace localGuard { void track(bool active); }
+#endif
 namespace player {
 namespace {
 State S;
+#include "local_vitals.inl"
 double g_nextSlow = 0;
 
 // Everyone Ignores You and Police Ignore You (0.12.1, issue #207 by justAnameIG: people still spotted you and fought).
@@ -1140,11 +1144,12 @@ void superJump(const Ped& p, float height, float dt) {
 
 
 void applyOffs(const State& b) {
+    if ((b.god && !S.god) || (b.stamina && !S.stamina)) guardTick(game::me(),false);
     if (b.indoorSprint && !S.indoorSprint) indoorSprint::release();
     if (b.noVehicleEjection && !S.noVehicleEjection) protectRider(Ped{});  // whoever was held: the game's default again
     Ped p = game::me();
     if (!p.valid()) return;
-    if (b.god && !S.god) { ENTITY::SET_ENTITY_INVINCIBLE(p, FALSE); ENTITY::SET_ENTITY_CAN_BE_DAMAGED(p, TRUE); }
+
     if (b.superJump && !S.superJump) jumpEnd();
     if (b.invisible && !S.invisible) ENTITY::SET_ENTITY_VISIBLE(p, TRUE);
     if (b.freeze && !S.freeze) ENTITY::FREEZE_ENTITY_POSITION(p, FALSE);
@@ -1532,6 +1537,7 @@ void tick(double now) {
     Ped p = game::me();
     if (S.noVehicleEjection && ejectionSupported()) protectRider(p.valid() && ridingBike(p) ? p : Ped{});
     if (S.indoorSprint || indoorSprint::held.valid() || indoorSprint::speed::owner.valid()) indoorSprint::tick(p, now);
+    guardTick(p,true);
     if (!p.valid()) return;
     wantedLockTick(p, now);
     moneyLockTick(now);
@@ -1568,14 +1574,14 @@ void tick(double now) {
     }
     if (now < g_nextSlow) return;
     g_nextSlow = now + 0.5;
-    if (S.god) { ENTITY::SET_ENTITY_INVINCIBLE(p, TRUE); ENTITY::SET_ENTITY_CAN_BE_DAMAGED(p, FALSE); }
+
     if (S.invisible) ENTITY::SET_ENTITY_VISIBLE(p, FALSE);
     if (S.freeze) ENTITY::FREEZE_ENTITY_POSITION(p, TRUE);
     if (S.policeIgnore) setIgnore(kPoliceIgnore, p, true);
     if (S.everyoneIgnore) setIgnore(kEveryoneIgnore, p, true);
     if (S.everyoneIgnore || S.policeIgnore) stopFights(p, !S.everyoneIgnore);
     if (S.neverWanted) PLAYER::SET_MAX_WANTED_LEVEL(0);
-    if (S.stamina) PED::_RESTORE_PED_STAMINA(p, 100.f);
+
 }
 
 }  // namespace player

@@ -37,6 +37,9 @@
 //   - part names without the game's text markup ("00~case_lower~s~case_end~ Classic Six Rims" -> "00s Classic Six Rims").
 #include "kerosene.h"
 #include "vehshop_stock.h"
+#include "drivetrain.h"
+#include "drivetrain_stability.h"
+#include "vehsmart.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -45,6 +48,7 @@
 #include <set>
 #include <unordered_map>
 
+namespace ui {const Item* liveSelected();}
 namespace vshop {
 namespace {
 constexpr uint64_t kGetSlot = 0x5F92584040AFFA8Bull;
@@ -58,6 +62,16 @@ std::vector<SlotInfo> g_slots;                       // in the Mod Shop's order
 std::unordered_map<uint32_t, size_t> g_slotIndex;    // hash -> g_slots
 std::unordered_map<uint32_t, std::string> g_parts;   // item hash -> English name
 std::map<std::string, std::vector<Kit>> g_kits;      // model -> its kits, its own first
+std::unordered_map<uint32_t,std::string> zhParts,zhHints,zhSlots,zhEffects;
+std::string localName(const std::unordered_map<uint32_t,std::string>& names,uint32_t key) {
+    if(i18n::language()!="zh-CN") return {};
+    auto it=names.find(key);
+    return it==names.end()?std::string():it->second;
+}
+std::string rawName(uint32_t key) {
+    auto it=g_parts.find(key);
+    return it==g_parts.end()?std::string():it->second;
+}
 bool g_loaded = false;
 bool g_missing = false;  // data\vehicle_parts.txt isn't there (Kerosene.asi copied without its data folder)
 
@@ -74,6 +88,13 @@ constexpr uint32_t kRimStyles[] = {
 void load() {
     if (g_loaded) return;
     g_loaded = true;
+    for(const auto &line:util::readLines(util::dataDir()+L"parts_zh.txt")){
+        auto cols=util::split(line,'|');
+        if(cols.size()!=3 || cols[2].empty()) continue;
+        uint32_t id=uint32_t(strtoul(cols[1].c_str(),nullptr,16));
+        if(id) (cols[0]=="E"?zhEffects:cols[0]=="P"?zhParts:cols[0]=="S"?zhSlots:zhHints)[id]=cols[2];
+    }
+    util::log("local mod shop: %zu parts, %zu hints",zhParts.size(),zhHints.size());
     const std::wstring path = util::dataDir() + L"vehicle_parts.txt";
     const std::vector<std::string> lines = util::readLines(path);
     for (const std::string& l : lines) {
@@ -477,7 +498,7 @@ std::string label(uint32_t slot, uint32_t item, int* unnamed) {
     if (!item) return i18n::tr("None");
     const int32_t c = colourOf(item);
     const std::string hex = c >= 0 ? util::fmt(" #%06X", unsigned(c)) : std::string();
-    if (named(item)) return partName(item) + hex;
+    if (named(item) || !localName(zhParts,item).empty()) return partName(item) + hex;
     if (c >= 0) return colourWords((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF) + hex;
     if (!unnamed) return i18n::tr("Factory part");
     return util::fmt(i18n::tr("%s %d (factory)").c_str(), slotName(slot).c_str(), ++*unnamed);
@@ -492,6 +513,8 @@ std::string carName() {
 
 // The item in the open slot page's slot, read at most every 0.3 s (each read walks the game's mod component).
 uint32_t g_slot = 0;  // the slot page's slot
+int g_slotPage = -1;
+inline int slotPageId() { return g_slotPage; }
 struct Cur { Vehicle v; uint32_t slot = 0; int64_t item = -1; double at = 0; };
 Cur g_cur;
 int64_t current(uint32_t slot) {
@@ -504,7 +527,7 @@ int64_t current(uint32_t slot) {
 // ---- Full Upgrade, Back to Stock, Random Look --------------------------------------------------------------------------
 // Performance slots Full Upgrade fills: not nitrous (a button to fire), weight, drivetrain or pro builds (whole looks).
 bool upgradeSlot(uint32_t slot) {
-    static const uint32_t skip[] = {util::joaat("boost"), util::joaat("weight"), util::joaat("drive"), util::joaat("probuild_presets")};
+    static const uint32_t skip[] = {0xE6DE018Fu, 0x8A4A3454u, 0xE03DFE17u, 0x46E7A30Fu, util::joaat("boost"), util::joaat("weight"), util::joaat("drive"), util::joaat("probuild_presets")};
     for (uint32_t s : skip) if (s == slot) return false;
     return groupOf(slot) == 0;
 }
@@ -513,7 +536,7 @@ uint32_t best(const std::vector<uint32_t>& parts) {
     uint32_t pick = parts.empty() ? 0 : parts.back();
     int top = -1;
     for (uint32_t p : parts) {
-        const std::string n = util::lower(partName(p));
+        const std::string n = util::lower(rawName(p));
         int rank = -1;
         for (const char* w : {"stage ", "level ", "tier "}) {
             const size_t at = n.find(w);
@@ -532,9 +555,12 @@ Vehicle needCar() {
 }
 
 // A held key or quick presses: the next Random Look or Full Upgrade waits until the last one's parts are checked.
+bool shopPending(const Vehicle& v);
+bool automaticAllowed(uint32_t slot,uint32_t item,bool cosmetic=false);
+void forgetUndoForStock(const Vehicle& v);
 bool stillFitting(const Vehicle& v) {
-    if (!busyWith(v)) return false;
-    util::notify("Still putting the last parts on: a moment");
+    if (!shopPending(v)) return false;
+    util::notify("%s","正在试装或核对上一项，请稍后再改。");
     return true;
 }
 
@@ -547,7 +573,13 @@ void fullUpgrade() {
     int n = 0, already = 0;
     for (uint32_t s : c.slots) {
         if (!upgradeSlot(s) || listed(s).empty()) continue;
-        const uint32_t item = best(listed(s));
+        std::vector<uint32_t> compatibleParts;
+        for(auto id:listed(s))if(fitsModel(v,id)&&automaticAllowed(s,id))compatibleParts.push_back(id);
+        if(compatibleParts.empty())continue;
+        const uint32_t item = best(compatibleParts);
+        const auto raw=util::lower(rawName(item));
+        if (raw.find("lift kit")!=std::string::npos || raw.find("stance")!=std::string::npos ||
+            raw.find("suspension")!=std::string::npos) continue;
         util::log("mod shop: Full Upgrade: %s (%08X): %s (%08X) of %zu", slotName(s).c_str(), s, partName(item).c_str(), item, listed(s).size());
         if (readSlot(v, s) == int64_t(item)) { ++already; continue; }
         fit(v, s, item, false);
@@ -564,6 +596,7 @@ void backToStock() {
     if (!s || (s->items.empty() && s->parts.empty())) return util::notify("Kerosene hasn't changed this vehicle's parts");
     // 0.14.2 (#363): the car's whole part list back as it was before Kerosene's first change, in the slots Kerosene
     // changed: what was added since off (the parts no slot read shows too), the factory parts on.
+    forgetUndoForStock(v);
     std::vector<uint32_t> now;
     if (s->snapped && !s->parts.empty() && apiParts() && allParts(v, &now)) {
         const vshop_stock::Plan p = vshop_stock::plan(now, s->parts, partSlot, s->touched);
@@ -618,15 +651,15 @@ void randomLook() {
     beginBatch(i18n::tr("Random Look"));
     if (!viaHook) openBatchNoForce();
     for (uint32_t s : c.slots) {
-        if (s == kWheelsSlot || s == kRimsSlot) continue;
+        if (s == kWheelsSlot || s==0xBCBDA116u || s == kRimsSlot) continue;
         const int g = groupOf(s);
         bool pick = g == 1 || g == 4;
         for (uint32_t l : looks) pick = pick || l == s;
         if (!pick) continue;
         std::vector<uint32_t> choices;
         for (uint32_t item : listed(s)) {
-            if (!item || !fitsModel(v, item)) continue;
-            const std::string n = util::lower(partName(item));
+            if (!item || !fitsModel(v, item)||!automaticAllowed(s,item)) continue;
+            const std::string n = util::lower(rawName(item));
             if (n.find("bash bar") != std::string::npos || n.find("bull bar") != std::string::npos) continue;
             choices.push_back(item);
         }
@@ -636,11 +669,61 @@ void randomLook() {
     // Rims: only through ViceHook's add, which replaces the rim (the game's add would put a second set on).
     if (viaHook) {
         const std::vector<uint32_t> rims = rimChoices(v);
-        if (!rims.empty()) fit(v, kRimsSlot, rims[size_t(rand()) % rims.size()], true);
+        if (!rims.empty()){auto id=rims[size_t(rand())%rims.size()];if(automaticAllowed(kRimsSlot,id))fit(v,kRimsSlot,id,true);}
     }
     endBatch();
 }
 
+#include "style_only.inl"
+#include "smartshop.inl"
+#include "shop_kit.h"
+bool kitInstalled(const Vehicle& v,uint32_t slot,uint32_t id,int64_t got){
+    return shopkit::installed(slot,id,got,smart::dataOf,[&](uint32_t s){return readSlot(v,s);});
+}
+namespace live {bool checking(Vehicle);bool activeFor(const Vehicle&);}
+bool outstanding(const Vehicle& v){
+    for(const auto& p:g_pending)if(p.v==v)return true;
+    for(const auto& c:g_stockChecks)if(c.v==v)return true;
+    return false; // Live restore must not block its own retry.
+}
+#include "smartsuite.inl"
+namespace rework {
+    bool isPaint(uint32_t);
+    const char* companionName(uint32_t s){
+        switch(s){
+        case 0xACE68306u:return "主色配套效果";
+        case 0x7F520968u:return "副色配套效果";
+        case 0x05271C29u:return "第三色配套效果";
+        case 0x68DBE4F2u:return "第四色配套效果";
+        case 0x69D2023Bu:return "第五色配套效果";
+        default:return nullptr;
+        }
+    }
+    std::string colourWordForItem(uint32_t);
+    uint32_t itemSwatch(uint32_t);
+    void reroll(int);
+    int stylePageId();
+    int paintRawPage();void pickRawPaint();
+}
+#include "smartsuite_ui.inl"
+#include "shop_live.inl"
+#include "vehshop_rework.inl"
+namespace live {bool activeFor(const Vehicle& v){return trial.v==v&&trial.valid();}}
+bool shopPending(const Vehicle& v){return smartsuite::hasPending(v)||live::checking(v)||live::activeFor(v);}
+void forgetUndoForStock(const Vehicle& v){
+    if(smartsuite::g_undo.v==v)smartsuite::g_undo={};
+    if(live::owner==v)live::history.clear();
+}
+bool automaticAllowed(uint32_t slot,uint32_t item,bool cosmetic){
+    using namespace smartsuite;
+    if((cosmetic||paintOnly(slot)||rework::isPaint(slot))&&g_locks.paint)return false;
+    if(slot==kTires&&(g_locks.grip||g_locks.rim||g_locks.suspension))return false;
+    if(cosmetic){
+        auto d=smart::dataOf(item);
+        if(d&&!vshop_compare::isCosmeticOnly(*d,smart::g_table))return false;
+    }
+    return !lockFilter({{slot,item,false,""}}).empty();
+}
 // ---- Armour ------------------------------------------------------------------------------------------------------------
 // The game's own bulletproof parts (#240), from vehicle_metadata.rpf of build 1.0.2.1. Two of their slots have no name of
 // their own in _common/modtypes, so they were numbers under Advanced: body_armour (76694229) and tyre_armour (C496B855);
@@ -670,7 +753,7 @@ bool protectTank(const Vehicle& v, bool on) {
 
 void fitArmour(const char* what, std::initializer_list<std::pair<uint32_t, uint32_t>> parts) {
     const Vehicle v = needCar();
-    if (!v.valid()) return;
+    if (!v.valid()||stillFitting(v)) return;
     beginBatch(i18n::tr(what));
     for (const auto& [slot, item] : parts) {
         util::log("mod shop: %s: slot %08X item %08X", what, slot, item);
@@ -680,7 +763,7 @@ void fitArmour(const char* what, std::initializer_list<std::pair<uint32_t, uint3
 }
 
 // ---- pages -----------------------------------------------------------------------------------------------------------
-int g_root = -1, g_groupPage = -1, g_slotPage = -1, g_moreParts = -1, g_everyPart = -1, g_wheels = -1, g_armour = -1;
+int g_root = -1, g_groupPage = -1, g_moreParts = -1, g_everyPart = -1, g_wheels = -1, g_armour = -1;
 int g_group = 0;
 bool g_everything = false;  // Show Every Slot: slots this car doesn't list too, and Every Part in the Game
 bool g_bulletproof = false;
@@ -688,12 +771,65 @@ bool g_bulletproof = false;
 std::string countText(size_t n) { return n ? util::fmt("%zu", n) : std::string(); }
 
 int g_unnamedOnPage = 0;  // the unnamed parts numbered on the page being built
+
+int wheelAdvanced=-1,wheelWarning=-1;
+struct RiskChoice{Vehicle v{};int64_t model=0,old=-1;uint32_t slot=0,id=0;bool any=false;} wheelRequest;
+bool riskySlot(uint32_t s){return s==kWheelsSlot||s==0xBCBDA116u;}
+void manualFit(Vehicle v,uint32_t slot,uint32_t id,bool any){
+    if(!riskySlot(slot)){fit(v,slot,id,any);return;}
+    const auto old=readSlot(v,slot);
+    if(old<0||smartsuite::hasPending(v)){util::notify("%s","当前布局无法核对，已取消。");return;}
+    if(old==id)return;
+    wheelRequest={v,int64_t(game::modelOf(v)),old,slot,id,any};
+    ui::push(wheelWarning);
+}
+void riskPage(ui::Menu& m){
+    auto r=wheelRequest;
+    m.title="车轮结构风险";
+    m.action("取消并返回","可能导致车轮消失、擦地冒火花或影响驾驶。换造型请选轮毂款式。",[]{ui::pop();});
+    m.action("仍要更改 · "+slotName(r.slot),"可能影响行驶。更改前将记录原件，可在高级单件页尝试恢复。",[r]{
+        if(game::vehicle()==r.v&&game::exists(r.v)&&int64_t(game::modelOf(r.v))==r.model&&
+           !smartsuite::hasPending(r.v)&&readSlot(r.v,r.slot)==r.old)fit(r.v,r.slot,r.id,r.any);
+        else util::notify("%s","车辆或配置已变化，已取消。");
+        ui::pop();
+    });
+}
 void partRow(ui::Menu& m, uint32_t slot, uint32_t item, bool anyPart, const char* desc) {
-    m.action(label(slot, item, &g_unnamedOnPage), desc, [slot, item, anyPart] {
+    std::string tip=i18n::tr(desc);
+    if (i18n::language()=="zh-CN") {
+        auto hint=localName(zhEffects,item);
+        if (hint.empty()) hint=localName(zhHints,slot);
+        tip=slotName(slot)+" · "+(hint.empty()?tip:hint);
+        if (anyPart && slot!=kRimsSlot && tip.size()<145) tip+=" 跨版本配件可能不适配。";
+    }
+    // Live comparison: the description follows the selected part and the fitted value, never just a static hint.
+    const std::function<std::string()> live = [slot,item,anyPart,tip,desc]() {
+        smart::g_showDetail = ui::settings.compareDetail;
+        const Vehicle v = game::vehicle();
+        if (!game::exists(v)) return std::string(i18n::tr("Get in a vehicle first."));
+        const int64_t c = current(slot);
+        std::string s = smart::partDesc(v, slot, item, c > 0 ? uint32_t(c) : 0u, c >= 0, anyPart);
+        if(s.empty())s=tip;
+        if(!ui::settings.compareDetail && smart::zh() && slot==kRimsSlot)s="改变轮毂造型。没发现这款轮毂直接改变抓地力，想改善雨天表现可调整轮胎。";
+        // Default (concise) mode: plain words of gain/cost and coverage only; the old numeric hint and part id
+        // stay in detailed mode (review: old numeric strings leaked back into the concise description).
+        if (ui::settings.compareDetail) {
+            std::string old = i18n::tr(desc);
+            auto hint = localName(zhEffects, item);
+            if (hint.empty()) hint = localName(zhHints, slot);
+            if (!hint.empty() && slot!=0x40665BB5u && slot!=0x90C4FF07u && s!=tip) s += "\n" + hint;
+            else if (hint.empty() && desc && *desc && s!=tip) s += "\n" + old;
+            s += util::fmt("\n识别码：[%08X]", item);
+        }
+        if (busyWith(v)) s += i18n::language() == "zh-CN" ? "\n正在核对，稍后刷新读数。" : "\nVerifying, readings refresh in a moment.";
+        return s;
+    };
+    m.action(label(slot, item, &g_unnamedOnPage), tip, [slot, item, anyPart] {
          const Vehicle v = needCar();
-         if (v.valid()) fit(v, slot, item, anyPart);
+         if (v.valid()) manualFit(v, slot, item, anyPart);
      })
-        .val([slot, item] { return current(slot) == int64_t(item) ? i18n::tr("Fitted") : std::string(); });
+        .val([slot, item] { return current(slot) == int64_t(item) ? i18n::tr("Fitted") : std::string(); })
+        .desc(live);
 }
 
 void buildSlot(ui::Menu& m) {
@@ -702,36 +838,54 @@ void buildSlot(ui::Menu& m) {
     const Car& c = car(false);
     m.title = slotName(g_slot);
     if (!game::exists(c.v)) { m.info("Get in a vehicle", "The parts listed are the ones the vehicle you're in accepts."); return; }
+    if(riskySlot(g_slot))m.info("高风险 · 车轮结构","可能导致轮子消失或擦地。仅换轮毂请返回选择轮毂款式。");
     const std::vector<uint32_t>& parts = listed(g_slot);
+    if(g_slot==0x805D8F10u||g_slot==0x46268FEEu){rework::liveryRows(m,c.v,g_slot);return;}
+    if(smart::zh() && rework::isPaint(g_slot) && !parts.empty()){rework::colourRows(m,c.v,g_slot);return;}
     if (Stock* s = stockOf(c.v, false))
         if (s->items.count(g_slot)) {
             const uint32_t own = s->items[g_slot];
+            const uint32_t ownId = own;
             m.action(util::fmt(i18n::tr("Stock: %s").c_str(), itemName(own).c_str()), "What this vehicle had in this slot before "
                      "Kerosene changed it.", [own] {
                 const Vehicle v = needCar();
                 if (v.valid()) fit(v, g_slot, own, true);
+            }).desc([slot = g_slot, ownId]() {
+                const Vehicle v = game::vehicle();
+                if (!game::exists(v)) return std::string(i18n::tr("Get in a vehicle first."));
+                const int64_t cur = readSlot(v, slot);
+                if (i18n::language() == "zh-CN") {
+                    return std::string("换回本车原厂件：") + partName(ownId) + "。当前：" +
+                           (cur < 0 ? "未知（未读到）" : cur == 0 ? "空" : partName(uint32_t(cur))) +
+                           (cur == int64_t(ownId) ? "，已是这个配置。" : "；换回后恢复改前的原厂状态。");
+                }
+                return std::string("Stock part: ") + partName(ownId);
             });
         }
     m.action("Remove", "Takes the part in this slot off. Some slots (body, rims) need a part, so the game may put "
              "one back.", [] {
          const Vehicle v = needCar();
-         if (v.valid()) fit(v, g_slot, 0, false);
+         if (v.valid()) manualFit(v, g_slot, 0, false);
      })
-        .val([] { return current(g_slot) == 0 ? i18n::tr("Empty") : std::string(); });
+        .val([] { return current(g_slot) == 0 ? i18n::tr("Empty") : std::string(); })
+        .desc([] {
+            const Vehicle v = game::vehicle();
+            if (!game::exists(v)) return std::string(i18n::tr("Get in a vehicle first."));
+            const int64_t cur = readSlot(v, g_slot);
+            if (i18n::language() == "zh-CN") {
+                return std::string("卸下这个槽位的当前配件。") +
+                       (cur < 0 ? "未读到当前配置，暂时无法比较。" : cur == 0 ? "当前已是空槽，无需卸下。" :
+                        std::string("当前：") + partName(uint32_t(cur)) + "；部分槽位（车身、轮毂）必须保留配件，游戏可能自动补回。");
+            }
+            return std::string("Removes the part in this slot.");
+        });
     // Named parts first (in the game's order), then colours, then the model's own parts with no name in the game's files.
     std::vector<uint32_t> order = parts;
     std::stable_sort(order.begin(), order.end(), [](uint32_t a, uint32_t b) {
         auto rank = [](uint32_t i) { return named(i) ? 0 : colourOf(i) >= 0 ? 1 : 2; };
         return rank(a) < rank(b);
     });
-    if (g_slot == kRimsSlot) {  // 0.14.2 (#146): the game's rim styles that suit this vehicle, by name
-        std::vector<std::pair<std::string, uint32_t>> rows;
-        for (uint32_t item : rimChoices(c.v)) rows.emplace_back(itemName(item), item);
-        std::sort(rows.begin(), rows.end());
-        if (rows.empty()) m.info("No rims listed", "The game names no rim style for this vehicle.");
-        for (const auto& row : rows) partRow(m, g_slot, row.second, true, "A rim style from the game's rim list. On at once.");
-        return;
-    }
+    if(g_slot==kRimsSlot){rework::buildStanceRims(m);return;}
     for (uint32_t item : order) partRow(m, g_slot, item, false, "A part the game lists for this vehicle. On at once, as in a mod shop.");
     size_t more = 0;
     for (uint32_t item : modelParts(g_slot)) more += std::find(parts.begin(), parts.end(), item) == parts.end() ? 1 : 0;
@@ -773,7 +927,8 @@ void buildMoreParts(ui::Menu& m) {
     g_unnamedOnPage = 0;
     const Car& c = car(false);
     m.title = slotName(g_slot);
-    if (!game::exists(c.v)) { m.info("Get in a vehicle", ""); return; }
+    if (!game::exists(c.v)) { m.info("Get in a vehicle", i18n::language()=="zh-CN" ? "这些配件属于你当前驾驶的车：先坐进一辆车再查看。" : "These parts belong to the vehicle you're driving: get in one first."); return; }
+    if(riskySlot(g_slot))m.info("高风险 · 车轮结构","可能导致轮子消失或擦地。仅换轮毂请返回选择轮毂款式。");
     const std::vector<uint32_t>& parts = listed(g_slot);
     for (uint32_t item : modelParts(g_slot))
         if (std::find(parts.begin(), parts.end(), item) == parts.end())
@@ -791,7 +946,7 @@ void buildEveryPart(ui::Menu& m) {
          });
      })
         .val([] { return ui::get(g_everyPart).filter.empty() ? i18n::tr("(type)") : "\"" + ui::get(g_everyPart).filter + "\""; });
-    if (!game::exists(c.v)) { m.info("Get in a vehicle", ""); return; }
+    if (!game::exists(c.v)) { m.info("Get in a vehicle", i18n::language()=="zh-CN" ? "这些配件属于你当前驾驶的车：先坐进一辆车再查看。" : "These parts belong to the vehicle you're driving: get in one first."); return; }
     readCatalog();
     if (g_catalogState < 0) { m.info("Catalog", "The game's mod item catalog is read from memory: build 1.0.2.1 only.", [] { return i18n::tr("unavailable"); }); return; }
     if (g_catalogState == 1) {
@@ -805,7 +960,7 @@ void buildEveryPart(ui::Menu& m) {
     std::vector<std::pair<std::string, uint32_t>> rows;
     for (uint32_t item : it->second) {
         const std::string n = itemName(item);
-        if (!f.empty() && util::lower(n).find(f) == std::string::npos) continue;
+        if (!f.empty() && util::lower(n).find(f) == std::string::npos && util::lower(rawName(item)).find(f)==std::string::npos) continue;
         rows.emplace_back(n, item);
     }
     std::sort(rows.begin(), rows.end());
@@ -835,15 +990,39 @@ std::vector<uint32_t> groupSlots(int g) {
 void slotLinks(ui::Menu& m, std::vector<uint32_t> slots) {
     // Slots with parts the game lists first (in the Mod Shop's order), the rest after them.
     auto first = [](uint32_t s) { return s == kRimsSlot || !listed(s).empty(); };
-    std::stable_sort(slots.begin(), slots.end(), [first](uint32_t a, uint32_t b) { return first(a) && !first(b); });
+    auto rank=[&](uint32_t s){
+        if(riskySlot(s))return 500;
+        static constexpr uint32_t common[]={
+            0x11AF89BAu,0x63E56DDFu,0xE7A4B1F5u,0x8D48FD33u,0x8CB81681u,0x659DA09Bu,0xA0E3AB7Fu,0x80116E55u,0x87C4912Bu,
+            0x1324C9DAu,0x03BC4FB4u,0x3A25339Au,0xE6DE018Fu,0x7280F71Fu,0x3850B474u,
+            0x5FBD8E4Du,0x90C4FF07u,0x40665BB5u,0x39D5E253u,0xAFF34718u,0x2709D15Cu,0x22102152u,0x892F1B11u,0x17937B6Au,
+            0xFDB508CBu,0x805D8F10u,0x607F6345u,0x1E614435u,0x1EAD7C99u,0x253270ABu,0x74D5E091u,0x1466F110u,0x40C38113u};
+        return (first(s)?0:200)+int(std::find(std::begin(common),std::end(common),s)-std::begin(common));
+    };
+    std::stable_sort(slots.begin(),slots.end(),[&](auto a,auto b){return rank(a)<rank(b);});
     for (uint32_t s : slots) {
+        if(smart::zh() && rework::isPaint(s) && !listed(s).empty()){rework::colourLink(m,g_car.v,s);continue;}
         const int64_t cur = readSlot(g_car.v, s);
         const size_t n = listed(s).size();
-        std::string desc = s == kRimsSlot ? i18n::tr("The game's rim styles that suit this vehicle.")
-                           : hasSlot(s) ? util::fmt(i18n::tr("%zu parts listed for this vehicle.").c_str(), n)
-                                        : i18n::tr("This vehicle doesn't list this slot: parts may go on without "
-                                                   "showing.");
-        m.link(slotName(s), g_slotPage, desc, [s] { g_slot = s; })
+        const std::string hint = localName(zhHints, s);
+        std::string desc;
+        if (i18n::language() == "zh-CN") {
+            const std::string name = slotName(s);
+            if (s == kRimsSlot) desc = hint.empty() ? "轮毂样式：改变轮毂造型，不直接改抓地。本车可选项见内页。" : hint;
+            else if (s == 0x40665BB5u) {
+                // plan: the Tire Grip row itself teaches the comparison when selected
+                desc="公路、湿地、越野分别比较路面、雨水和土路造成的损失。数值越小，损失越少，并非百分比。";
+            } else if (hasSlot(s)) desc = (hint.empty() ? (name + "：") : hint + " ") + util::fmt("本车列出 %zu 个配件，按当前安装值比较。", n);
+            else desc = (hint.empty() ? (name + "：") : hint + " ") + "本车未列出此槽位：部分配件仍可通过跨版本方式尝试，可能不显示。";
+            if (cur < 0) desc += " 未读到当前配置，暂时无法比较。";
+        } else {
+            desc = s == kRimsSlot ? i18n::tr("The game's rim styles that suit this vehicle.")
+                   : hasSlot(s) ? util::fmt(i18n::tr("%zu parts listed for this vehicle.").c_str(), n)
+                                : i18n::tr("This vehicle doesn't list this slot: parts may go on without showing.");
+            if (!hint.empty()) desc = hint + " " + desc;
+        }
+        if(riskySlot(s))desc="可能导致车轮消失、擦地或影响操控。仅换造型请选轮毂款式。";
+        m.link((riskySlot(s)?"高风险 · ":"")+slotName(s), g_slotPage, desc, [s] { g_slot = s; })
             .val([cur] { return cur > 0 ? itemName(uint32_t(cur)) : cur == 0 ? i18n::tr("None") : std::string(); });
         if (!hasSlot(s) && s != kRimsSlot) m.exp();
     }
@@ -855,14 +1034,21 @@ void buildGroup(ui::Menu& m) {
     if (!game::exists(c.v)) { m.info("Get in a vehicle", "The Mod Shop shows the vehicle you're in."); return; }
     const std::vector<uint32_t> slots = groupSlots(g_group);
     if (slots.empty()) m.info("Nothing here", "This vehicle has no slot of this kind (Show Every Slot lists the ones it doesn't have).");
+
     slotLinks(m, slots);
 }
 
 void buildWheels(ui::Menu& m) {
     const Car& c = car(true);
     if (!game::exists(c.v)) { m.info("Get in a vehicle", "Rims, tires, sizes, camber and stance of the vehicle you're in."); return; }
-    m.info(carName(), c.readable ? "The vehicle you're in." : "The parts list is read from the game: build 1.0.2.1 only.");
-    slotLinks(m, groupSlots(kWheels));
+    m.link("轮毂款式",rework::g_stanceRims,"可用款式排在前面。选中试装，A 确认，再按 A 还原。");
+    rework::sliders(m);
+    std::vector<uint32_t> tyre;
+    for(uint32_t s:{0x90C4FF07u,0x40665BB5u,0x892F1B11u,0x17937B6Au})if(hasSlot(s))tyre.push_back(s);
+    slotLinks(m,tyre);
+    m.toggle("行驶火花（实验）",&rework::sparks,"仅播放粒子，不改抓地、动力或车轮。可能降低帧率，离车关闭。").noSave();
+    m.list("火花位置",&rework::sparkAxle,{"前后轮","前轮","后轮"},"仅在行驶且能定位车轮时播放。").noSave();
+    m.link("高级单件与车轮布局",wheelAdvanced,"按部位选具体配件。车轮布局可能使轮子消失或影响行驶。");
     m.toggle("Bulletproof Tires", &g_bulletproof, "Your vehicle's tires can't burst (any vehicle you get into while "
              "this is on).", [] {
          const Vehicle v = game::vehicle();
@@ -873,12 +1059,26 @@ void buildWheels(ui::Menu& m) {
             if (!game::exists(v)) return util::notify("Get in a vehicle first");
             for (int t = 0; t < 8; ++t) VEHICLE::SET_VEHICLE_TYRE_FIXED(v, t);
             util::notify("Tires fixed");
-        })
-        .toggle("Show Every Slot", &g_everything, "Also the wheel and tire slots this vehicle doesn't list, and "
-                "Every Part in the Game. These skip the shop's check, so some may not show.", [] { ui::refresh(); })
-        .exp();
+        });
 }
 
+void buildAdvancedWheels(ui::Menu& m){
+    const auto v=car(true).v;if(!game::exists(v))return;
+    if(auto* stock=stockOf(v,false))for(auto slot:{kWheelsSlot,0xBCBDA116u}){
+        auto it=stock->items.find(slot);
+        if(it!=stock->items.end()&&readSlot(v,slot)!=int64_t(it->second))
+            m.action("恢复原件 · "+slotName(slot),"尝试恢复本次会话最初记录的配件，不改变其他槽位。",[v,slot,id=it->second]{
+                if(game::vehicle()==v&&game::exists(v)&&!smartsuite::hasPending(v))fit(v,slot,id,true);
+            });
+    }
+    auto slots=groupSlots(kWheels);
+    for(auto id:{0x90C4FF07u,0x40665BB5u,0x892F1B11u,0x17937B6Au})
+        if(hasSlot(id))slots.erase(std::remove(slots.begin(),slots.end(),id),slots.end());
+    for(const auto& d:rework::dials)for(auto id:{d.all,d.front,d.rear})
+        if(hasSlot(id)&&std::find(slots.begin(),slots.end(),id)==slots.end())slots.push_back(id);
+    slotLinks(m,slots);
+    showGuide(m);
+}
 void buildArmour(ui::Menu& m) {
     if (!game::exists(game::vehicle())) {
         m.info("Get in a vehicle", "Armour goes on the vehicle you're in.");
@@ -933,30 +1133,46 @@ void buildRoot(ui::Menu& m) {
     if (g_missing)
         m.info("vehicle_parts.txt is missing", "Copy Kerosene's whole data folder into mods\\Kerosene (not only "
                "Kerosene.asi). Without it the Mod Shop can't name or group parts.");
-    m.info(carName(), c.readable ? util::fmt(i18n::tr("%zu slots read from the game.").c_str(), c.slots.size())
-                                 : i18n::tr("The parts list is read from the game: build 1.0.2.1 only."));
-    m.action("Full Upgrade", "The best engine, brakes, gearbox, suspension and intake the game lists for this "
-             "vehicle. Its looks stay the same.", [] { fullUpgrade(); })
-        .action("Back to Stock", "Puts back every part Kerosene changed on this vehicle (the last six vehicles you changed).",
-                [] { backToStock(); })
-        .action("Random Look", "A random part in every body, rim, tire, livery and light slot. Press again for "
-                "another; Back to Stock undoes it.", [] { randomLook(); })
-        .link("Vehicle Armour", g_armour, "The game's own bulletproof parts: glass, tyres and body armour (it also covers the "
-              "engine), on any vehicle.")
-        .markNew("0.14.5");  // D-E-N-U's #262 (#240): beside Random Look and Back to Stock, which also act on the whole car
+    m.action("全车升级 · 保留车高","优先升级本车兼容的性能件，保留车高。可通过恢复原车还原。",[]{fullUpgrade();});
+    m.link("赛事整车预设",smartui::coursePage,"左右选系列，A 一键应用适配项，右看明细。",[]{smartui::courseGroup=0;smartui::courseScope=smartui::twoScope=smartui::bikeScope=0;});
+    m.link("本车推荐与通用预设",smartui::g_rec,"车型推荐、日常性能预设和外观搭配。");
+    m.link("姿态与外观",rework::g_stancePage,"推荐姿态、整车搭配、前后分调与车高。");
+    m.link("车轮与轮胎",g_wheels,"换轮毂、调尺寸、比较胎质。");
+    m.link("车漆与涂装",rework::g_paintPage,"车身配色、材质、条纹和贴花。");
+    if(!groupSlots(1).empty())m.link("车身外观",g_groupPage,"套件、保险杠、尾翼和侧裙。",[]{g_group=1;});
+    m.link("我的方案与撤销",smartui::g_plansPage,"保存当前配置，进入具体方案可应用、改名或删除。");
+    m.link("随机改装",rework::g_randomPage,"随机单项、整车或仅装饰。");
+    m.link("动力与制动单件",g_groupPage,"手动选择发动机、变速箱、制动和其他性能件。",[]{g_group=0;});
+    m.link("当前配置与锁定",smartui::g_smart,"查看已装配件，设置锁定和详细说明。");
     for (int g = 0; g < kGroupCount; ++g) {
         size_t n = 0;
         for (uint32_t s : c.slots) n += groupOf(s) == g ? 1 : 0;
         if (!n && !g_everything) continue;
-        if (g == kWheels) {
-            m.link(kGroups[g], g_wheels, "Rims, tires, wheel size, width, camber, ride height, tire grip, brakes and "
-                   "more; Bulletproof Tires.")
-                .val([n] { return countText(n); });
-            continue;
-        }
-        m.link(kGroups[g], g_groupPage, util::fmt(i18n::tr("%zu slots on this vehicle.").c_str(), n), [g] { g_group = g; })
+        if(g==kWheels||g==0||g==1||g==3)continue;
+        static const char* kGroupZh[] = {
+            "动力、制动、传动、悬挂、转向与综合调校；改性能，部分套件会覆盖其他项。",
+            "车身部件、保险杠、尾翼、风挡与车窗；多数只改外观，部分影响气动或重量。",
+            "",  // Wheels & Tires handled above
+            "漆色、涂装、饰件与贴纸；只改外观，不改变性能。",
+            "前大灯与灯光颜色；改灯光外观与照明，通常不影响性能。",
+            "内饰、座椅、方向盘与车窗贴膜；只改车内与玻璃外观。",
+            "警灯、警用套件与服务车辆标识；只对警用/服务车型有意义。",
+            "车牌样式与号码；只改外观。",
+            "游戏里其他或未分类的槽位（含特殊件），可能不受原厂限制。"
+        };
+        const std::string zh = i18n::language()=="zh-CN" && g >= 0 && g < int(sizeof(kGroupZh)/sizeof(kGroupZh[0])) ? kGroupZh[g] : "";
+        std::string desc = zh.empty() ? util::fmt(i18n::tr("%zu slots on this vehicle.").c_str(), n)
+                                      : std::string(zh) + util::fmt("（本车 %zu 个槽位）", n);
+        m.link(kGroups[g], g_groupPage, desc, [g] { g_group = g; })
             .val([n] { return countText(n); });
     }
+    m.action("恢复原车","恢复本次会话中记录的原始配件，包含全车升级。",[]{backToStock();})
+        .link("Vehicle Armour", g_armour, "The game's own bulletproof parts: glass, tyres and body armour (it also covers the "
+              "engine), on any vehicle.")
+        .markNew("0.14.5");  // D-E-N-U's #262 (#240): beside Random Look and Back to Stock, which also act on the whole car
+    showGuide(m);
+    m.info(carName(), c.readable ? util::fmt(i18n::tr("%zu slots read from the game.").c_str(), c.slots.size())
+                                 : i18n::tr("The parts list is read from the game: build 1.0.2.1 only."));
     m.toggle("Show Every Slot", &g_everything, "Also the slots this vehicle doesn't list, so any part can go on any "
              "car. These skip the shop's check, so some may not show.", [] { ui::refresh(); })
         .exp();
@@ -964,14 +1180,20 @@ void buildRoot(ui::Menu& m) {
 }  // namespace
 
 // ---- shared ---------------------------------------------------------------------------------------------------------
+namespace {namespace rework {int paintRawPage(){return g_groupPage;}void pickRawPaint(){g_group=3;}}}
+void endLive(bool leave){if(leave)live::leave();else live::cancel();}
+bool liveChoice(const ui::Item& it){return live::action(&it)!=nullptr;}
 std::string slotName(uint32_t slot) {
     load();
+    if(smart::zh())if(auto label=rework::companionName(slot))return label;
+    if(auto zh=localName(zhSlots,slot); !zh.empty()) return zh;
     const auto it = g_slotIndex.find(slot);
     return it == g_slotIndex.end() ? util::fmt(i18n::tr("Slot %08X").c_str(), slot) : i18n::tr(g_slots[it->second].name);
 }
 
 std::string partName(uint32_t item) {
     load();
+    if (auto zh=localName(zhParts,item); !zh.empty()) return zh;
     const auto it = g_parts.find(item);
     return it == g_parts.end() ? util::fmt(i18n::tr("Part %08X").c_str(), item) : it->second;
 }
@@ -991,6 +1213,8 @@ int fitByHash(uint32_t item) {
     if (!slot) return 0;
     const Vehicle v = game::vehicle();
     if (!game::exists(v)) return -1;
+    if(stillFitting(v))return -1;
+    if(riskySlot(slot)){manualFit(v,slot,item,true);return 0;}
     fit(v, slot, item, true);  // the game's own add first: a part this car's kit doesn't list goes on too
     return 1;
 }
@@ -1001,10 +1225,10 @@ std::vector<std::pair<uint32_t, std::string>> findParts(const std::string& text,
     for (const std::string& w : util::split(util::lower(util::trim(text)), ' ')) if (!w.empty()) words.push_back(w);
     if (words.empty()) return out;
     for (const auto& [item, name] : g_parts) {
-        const std::string l = util::lower(name);
+        const std::string l = util::lower(name+" "+partName(item));
         bool all = true;
         for (const std::string& w : words) if (l.find(w) == std::string::npos) { all = false; break; }
-        if (all) out.emplace_back(item, name);
+        if (all) out.emplace_back(item, partName(item));
     }
     std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
     if (out.size() > most) out.resize(most);
@@ -1054,7 +1278,7 @@ void endBatch() {
 }
 
 void fit(const Vehicle& v, uint32_t slot, uint32_t item, bool anyPart) {
-    if (!game::exists(v)) return;
+    if (!game::exists(v)||(!g_openBatch&&stillFitting(v))) return;
     const int64_t cur = readSlot(v, slot);
     if (cur == int64_t(item)) return;
     rememberStock(v, slot, cur);
@@ -1094,10 +1318,17 @@ void fit(const Vehicle& v, uint32_t slot, uint32_t item, bool anyPart) {
 int buildMenu() {
     if (g_root >= 0) return g_root;
     g_root = ui::create("Mod Shop", "vehicle_shop");
+    guidePage=ui::create("改装效果与选件指南","vehicle_shop");
+    ui::get(guidePage).rebuild=buildGuide;
     g_groupPage = ui::create("Mod Shop", "vehicle_shop");
     g_slotPage = ui::create("Slot", "vehicle_shop");
     g_moreParts = ui::create("Parts for This Vehicle", "vehicle_shop");
     g_everyPart = ui::create("Every Part in the Game", "vehicle_shop");
+    wheelWarning=ui::create("车轮结构风险","vehicle_wheels");
+    ui::get(wheelWarning).rebuild=riskPage;
+    wheelAdvanced=ui::create("高级车轮单件","vehicle_wheels");
+    ui::get(wheelAdvanced).rebuild=buildAdvancedWheels;
+    ui::get(wheelAdvanced).remember=false;
     g_wheels = ui::create("Wheels & Tires", "vehicle_wheels");
     // 0.14.5 (#262): "Vehicle Armour", not "Armour", which other languages translate as the body armour a player wears
     g_armour = ui::create("Vehicle Armour", "vehicle_shop");
@@ -1110,6 +1341,8 @@ int buildMenu() {
     ui::get(g_moreParts).rebuild = buildMoreParts;
     ui::get(g_everyPart).rebuild = buildEveryPart;
     ui::get(g_wheels).rebuild = buildWheels;
+    smartui::createPages();
+    rework::createPages();
     return g_root;
 }
 
@@ -1119,6 +1352,27 @@ int wheelsMenu() {
 }
 
 void tick(double now) {
+    smart::g_showDetail = ui::settings.compareDetail;
+    static bool s_reworkInit = false;
+    if (!s_reworkInit) { s_reworkInit = true; rework::migrateLocksOnce(); }
+    static Vehicle s_lastReworkCar{};
+    const auto vv=game::vehicle();
+    const bool changed=vv!=s_lastReworkCar;
+    if(changed){s_lastReworkCar=vv;rework::clearColourCache();}
+    static bool waiting=false;
+    rework::sparkTick(now);
+    smartsuite::tickExtra();
+    smartsuite::verifyTick(now);
+    smartui::onVehicleChanged(vv);
+    const bool pending=game::exists(vv)&&smartsuite::hasPending(vv);
+    if((changed || (waiting&&!pending))&&ui::isOpen()){
+        const auto page=ui::currentMenu();
+        if(page==smartui::coursePage||page==smartui::g_rec||page==smartui::g_presets||page==g_wheels||page==wheelAdvanced||page==rework::quickPage||page==g_slotPage || page==g_groupPage || page==rework::g_paintPage ||
+           page==rework::g_paintCurrent || page==rework::g_stanceAxle || page==rework::g_paintColourPick ||
+           page==rework::patternPage || page==rework::g_paintDecal || page==rework::g_paintPresets || page==rework::g_paintFinish || page==rework::g_stancePage || page==rework::g_paintCustom || page==rework::g_stanceRims)ui::refresh();
+    }
+    waiting=pending;
+    live::tick(now);
     if (g_catalogState == 1) {  // the catalog by the game's slot native, a thousand a frame
         for (int k = 0; k < 1000 && g_classifyAt < g_catalog.size(); ++k, ++g_classifyAt) {
             const uint32_t h = g_catalog[g_classifyAt].hash;
@@ -1142,7 +1396,7 @@ void tick(double now) {
             continue;
         }
         const int64_t got = readSlot(p.v, p.slot);
-        const bool took = p.item ? got == int64_t(p.item) || onCar(p.v, p.item) : got <= 0;
+        const bool took = p.item ? got == int64_t(p.item) || onCar(p.v, p.item) || kitInstalled(p.v,p.slot,p.item,got) : got == 0;
         // The native refused it: the game's add, once. Not with ViceHook's part calls (their add already ran), nor in
         // Random Look (that add puts the part on beside the one there: quick presses piled tires and lift kits up).
         if (!took && p.item && !p.added && !apiParts() && !batchNoForce(p.batch) && gameAdd(p.v, p.item)) {

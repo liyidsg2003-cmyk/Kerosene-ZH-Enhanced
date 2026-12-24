@@ -498,10 +498,8 @@ void rebuild(Addon* a, int mi, ui::Menu& m) {
         }
         case Kind::Hotkey: {  // (API 1.3) its key and combo, changed as on Settings > Hotkeys > Addon Hotkeys
             const uint32_t hk = it.hotkey;
-            m.action(it.label, it.desc.empty() ? input::hotkeyHelp(hk) : it.desc, [hk, live] { if (live()) input::rebind(hk); })
-                .val([hk] { return input::valueText(hk); })
-                .right([hk, live] { if (live()) input::toDefault(hk); }, "Addon's Default")
-                .noSave();
+            m.info(it.label, i18n::language()=="zh-CN"?"在设置 → 快捷键管理 → 扩展快捷键中修改。":"Edit in Settings > Hotkeys > Addon Hotkeys.",
+                   [hk,live]{return live()?input::valueText(hk):std::string("-");});
             break;
         }
         case Kind::Header:  // a heading, or a plain line when the label is empty

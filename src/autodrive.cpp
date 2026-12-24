@@ -600,12 +600,7 @@ int buildMenu() {
               "Plane (hands you control at the end).", [] {
             const Vehicle v = game::vehicle();
             return v.valid() ? i18n::tr(kindName(kindOf(v))) : std::string("-");
-        })
-        .action("Hotkey", "Starts or stops Auto Drive. Press this, then a key, or hold one pad button and press "
-                "another. Esc: no key. Right clears it.",
-                [] { settingsm::rebindHotkey(ui::Hotkey::AutoDrive); })
-        .val([] { return settingsm::hotkeyValue(ui::Hotkey::AutoDrive); })
-        .right([] { settingsm::clearHotkey(ui::Hotkey::AutoDrive); }, "Clear Hotkey");
+        });
     return id;
 }
 
