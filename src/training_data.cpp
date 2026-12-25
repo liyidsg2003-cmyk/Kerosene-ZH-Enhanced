@@ -535,6 +535,50 @@ bool repair(int who) {
         bound[who] = b;
         return true;
     }
+    // No binding left (ready() clears a binding whose record fails the strict checks): scan the arena
+    // once, the same way inspectMap does, for an entry whose chain resolves without the range test.
+    static uintptr_t chunk[0x10000 / sizeof(uintptr_t)];
+    for (size_t off = 0; off < arena.size;) {
+        const size_t bytes = std::min<size_t>(sizeof(chunk), arena.size - off);
+        const uintptr_t start = arena.base + off;
+        if (!copyBytes(start, chunk, bytes)) break;
+        for (size_t i = 0; i < bytes / sizeof(uintptr_t); ++i) {
+            if (chunk[i] != arena.mapType) continue;
+            MapHeader h;
+            if (!headerAt(start + i * sizeof(uintptr_t), h)) continue;
+            Entry entries[256];
+            if (!copyBytes(start + i * sizeof(uintptr_t) + sizeof(h), entries, h.capacity * sizeof(Entry))) continue;
+            for (unsigned slot = 0; slot < h.capacity; ++slot) {
+                if (entries[slot].key != characters[who]) continue;
+                Binding b{start + i * sizeof(uintptr_t), slot};
+                Record rr;
+                uintptr_t ff;
+                if (!locate(b, who, rr, ff)) continue;
+                Record fixed = rr;
+                fixed.character = characters[who];
+                for (int split = 0; split < 2; ++split) {
+                    struct { int *level; int *points; int *sessions; int maxLevel; } q{
+                        split == 0 ? &fixed.strength.level : &fixed.cardio.level,
+                        split == 0 ? &fixed.strength.points : &fixed.cardio.points,
+                        split == 0 ? &fixed.strength.sessions : &fixed.cardio.sessions,
+                        highest(who, split == 0 ? Strength : Cardio)};
+                    *q.level = std::max(0, std::min(q.maxLevel, *q.level));
+                    *q.points = std::max(0, *q.points);
+                    *q.sessions = std::max(0, std::min(3, *q.sessions));
+                }
+                fixed.focusLevel = std::max(0, std::min(3, fixed.focusLevel));
+                fixed.focusPoints = std::max(0, fixed.focusPoints);
+                fixed.weight = std::max(0, std::min(3, fixed.weight));
+                fixed.body = std::max(0, std::min(4 * highest(who, Strength) + 3, fixed.body));
+                if (!replaceBytes(ff, &rr, &fixed, offsetof(Record, updateStamp))) continue;
+                util::log("training: repaired %s record (scan): body=%d weight=%d", who ? "Lucia" : "Jason",
+                          fixed.body, fixed.weight);
+                bound[who] = b;
+                return true;
+            }
+        }
+        off += bytes;
+    }
     return false;
 }
 Value skillValue(const Record &r, Skill skill) {

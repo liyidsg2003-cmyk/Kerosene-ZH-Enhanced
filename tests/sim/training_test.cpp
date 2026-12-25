@@ -309,6 +309,21 @@ void trainingTest(int phase, void (*frames)(int)) {
         ui::pop();
         frames(5);
         assert(value(root, "Jason") == "4 / 4 / 4" && value(root, "Lucia") == "5 / 4 / 4");
+        // Make This Character Valid: an out-of-range record is rejected by the strict stock checks,
+        // and repair() clamps it to the game's ranges; the normal controls then read it again.
+        records[32 + 5] = 99;  // Lucia's strength level out of range (her record starts at 32)
+        records[32 + 8] = 99;  // cardio level
+        records[32 + 2] = 99;  // weight
+        records[32 + 1] = 99;  // body type
+        restart();
+        assert(!(training::ready(1, 3) & (1u << 1)));
+        assert(training::repair(1));
+        assert(training::ready(1, 3) & (1u << 1));
+        training::Value repaired;
+        assert(training::read(1, training::Strength, repaired) && repaired.level <= 4);
+        assert(training::read(1, training::Cardio, repaired) && repaired.level <= 3);
+        int tier = -1;
+        assert(training::readWeight(1, tier) && tier >= 0 && tier <= 3);
     } else {
         assert(*item("Lock Current Cardio").b && *item("Lock Current Focus").b && !*item("Lock Current Strength").b);
         // The weight lock from session 1 is kept in training.ini and puts her tier 1 back on the fresh record.
