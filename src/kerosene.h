@@ -300,6 +300,11 @@ void tick(double now);
 namespace vshop {
 int buildMenu();   // Vehicle > Mod Shop
 int wheelsMenu();  // Vehicle > Wheels & Tires
+int shopPage();    // the "Real Mod Shop" page, also linked from Vehicle
+int statsPage();   // the vehicle rating page, linked from Vehicle like the Speedometer
+bool ratingHudOn();
+void drawRatingHud(bool tachometer);  // the optional vehicle-rating overlay (bottom-right, avoids the speedometer)
+void fullUpgrade(); // Full Upgrade, also linked from Vehicle
 void tick(double now);
 std::string slotName(uint32_t slot);
 std::string partName(uint32_t item);
@@ -637,6 +642,7 @@ struct Request {
     bool onSurface = false;     // Exact: to.z is a floor (a hotel's door, #84): the mover's own height above it is added
     bool street = false;        // Ground: a roof gives way to the street beside the building (a Locations place's pin, #84)
     bool streetBelow = false;   // street: a walkable roof (the safe spot is on it) is asked again from below; not on hills
+    bool shopForecourt = false; // Ground: land on the road node nearest to (the shop door) at street level, facing it
 };
 struct Result {
     bool ok = false;     // landed (false: nothing solid there, you were put back where you started)

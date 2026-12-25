@@ -253,9 +253,9 @@ void buildCourses(ui::Menu& m){
     }
     if(!autoGroup&&!courseGroup){m.info("未识别两轮车型","切换赛事可查阅，未确认车型不写入。");return;}
     auto model=game::modelOf(v);
-    if(family==1)m.list("调整范围",&courseScope,{"赛事整车","轮胎与车高","整套轮胎","只换胎质"},"整车按赛事匹配动力、变速箱、悬挂、制动和转角，可能降档。锁定或不适配的部件保留。",[]{ui::refresh();}).noSave();
-    if(family==3)m.list("调整范围",&twoScope,{"摩托整车","整套轮胎","只换胎质"},"匹配本车动力、变速和综合调校。保留车高与转向。",[]{ui::refresh();}).noSave();
-    if(family==4)m.list("调整范围",&bikeScope,{"整套轮胎","只换胎质"},"只用自行车配件。",[]{ui::refresh();}).noSave();
+    if(family==1)m.list("调整范围",&courseScope,{"赛事整车","轮胎与车高","整套轮胎"},"整车按赛事匹配动力、变速箱、悬挂、制动和转角，不为了转弯降低已装更高档配件。锁定或不适配的保留。",[]{ui::refresh();}).noSave();
+    if(family==3)m.list("调整范围",&twoScope,{"摩托整车","整套轮胎"},"匹配本车动力、变速和综合调校。保留车高与转向。",[]{ui::refresh();}).noSave();
+    if(family==4)m.list("调整范围",&bikeScope,{"整套轮胎"},"只用自行车配件。",[]{ui::refresh();}).noSave();
     int scope=family==4?bikeScope+2:family==3?(twoScope?twoScope+1:0):courseScope;
     auto ready=[v,model]{
         if(v!=game::vehicle()||!game::exists(v)||game::modelOf(v)!=model||hasPending(v)||!car(true).readable){
@@ -278,7 +278,7 @@ void buildCourses(ui::Menu& m){
             g_styleNote.clear();for(auto& n:plan.notes)g_styleNote+=n;
             openPreview(v,plan.parts,c.title,0,direct,true);
         };
-        std::string hint=scope?std::string(c.why):std::string(c.spec.goal)+"，动力目标 "+std::to_string(c.spec.engine)+" 级，可能降档。";
+        std::string hint=scope?std::string(c.why):std::string(c.spec.goal)+"，动力目标 "+std::to_string(c.spec.engine)+" 级，已装更高档不降级。";
         m.action(c.title,hint+" A 应用适配项，右看明细。",[run]{run(true);})
          .val([c]{return "首选"+tyreLabel(c.tyre);}).right([run]{run(false);},"查看明细");
     }
@@ -292,11 +292,13 @@ void buildCourses(ui::Menu& m){
         };
         m.action("漂移积分赛","A 安装完整漂移套件，右看明细。没有对应套件时保留原车。",[drift]{drift(true);}).right([drift]{drift(false);},"查看明细");
     }
-    m.info("搭配依据","根据配件数据匹配，未实测圈速。制动随综合调校变化，转角只影响最大打角。撤销在我的方案里。");
+    m.info("搭配依据",std::string("根据配件数据与路况通识匹配，未实测圈速。")+courseBasisZh()+" 制动随综合调校变化，转角只影响最大打角。撤销在我的方案里。");
     if(courseGroup==1)m.info("Hit ’N Run VC","街头路线有路缘和起伏，调低前先确认离地间隙。");
-    if(courseGroup==2)m.info("Animal Crackers","混合地面看占比。柏油较多先试拉力沙地，泥泞爬坡用泥地胎。");
+    if(courseGroup==2)m.info("Animal Crackers","混合地面看占比。柏油占比高可选拉力沙地（备选），砂石为主首选全地形，泥泞爬坡用泥地胎。");
     if(courseGroup==6)m.info("Thrillbilly","泥卡车和四轮 ATV 用适配的汽车胎，摩托车只匹配两轮专用胎。");
     m.info("怎么看胎号？","编号只区分配方。按公路、湿地、越野损失和轮胎用途推荐，未计入路线、车重和驾驶差异。");
+    m.info("传动与声音提示","开启传动与声音后车辆评分可能大幅下降，原因未知，实测会出现；可在使用后关闭它并复查车辆评分，以实车试跑为准。");
+    m.info("赛事评级上限与可选动力","赛事按车辆评级设上下限，满改可能超过上限而无法参赛；氮气/涡轮等临时或可选动力不替代本页轮胎与车高方案，攻略称氮气通常不改变评级但会占用按键（未实测）。缺独立制动升级件，制动主要靠轮胎与综合调校。");
 }
 void buildRecommend(ui::Menu& m) {
     m.title = T("本车推荐", "Recommendations");
@@ -325,11 +327,7 @@ void buildRecommend(ui::Menu& m) {
     }
     // plan: when the category is unclear the player can pick a use by hand (never claims model-best)
     const bool generic = vehsmart::recommendationIsGeneric(vehsmart::recommendForCategory(categoryOf()));
-    m.link(T("通用性能预设", "Choose a use by hand (presets)"), g_presets,
-           generic ? T("车型分类识别不足，可进入性能预设手选用途；按用途给件，不宣称车型最优。",
-                       "Model category unclear: open Performance presets to pick a use; parts chosen by use, not claimed model-best.")
-                   : T("想换别的用途时进入性能预设手选；同样只选本车列出的可用件。", "Pick another use in Performance presets; still only parts this car lists."),
-           [] { ui::refresh(); });
+
     if (generic)
         m.info(T("分类识别不足", "Category unclear"),
                T("本车车型分类无法可靠识别，当前给的是通用推荐；可用“手选用途”按需要选择。", "This model's category could not be identified reliably; the recommendations are generic. Use Choose a use by hand."));
@@ -360,7 +358,7 @@ void buildPresets(ui::Menu& m) {
         auto rule=vehsmart::presetPlan(useOf(p),g_tier);
         std::string info=T(p.zhWhy,p.enWhy);
         if(smart::zh()&&rule.grip&&rule.grip!=22){
-            info=tyreLabel(rule.grip)+(g_tier?"，优先整套。":"，只换胎质，保持车高。");
+            info=tyreLabel(rule.grip)+(g_tier?"，整套轮胎。":"，整套轮胎，保持车高。");
             if(g_tier&&rule.raise)info+="按用途升高底盘。";
             info+=p.zhNot;
         }
@@ -519,7 +517,8 @@ void buildPlans(ui::Menu& m) {
     m.action(T("保存本车当前搭配","Save current build"),T("保存已装的轮胎、车高、轮毂、配色及动力等可读取部件。空位和临时倍率不保存。","Save fitted parts, excluding empty slots and temporary boosts."),[v]{
         if(v!=game::vehicle()||hasPending(v)||!car(true).readable)return;
         std::vector<Change> list;
-        for(uint32_t slot:{kGrip,kRims,kSusp,kRideFront,kRideRear,kCamber,kTrack,kOffset,kWheelWidth,kRimSize,kSteer,kEngine,kBrakes,kTrans,kPaint,0x96853611u,0x7E462AECu,0x607F6345u,0x5A3D8325u,0x32A87BF6u,
+        // Tire Grip (kGrip) is a grip recipe and is no longer used by presets: don't save it into a plan.
+        for(uint32_t slot:{kRims,kSusp,kRideFront,kRideRear,kCamber,kTrack,kOffset,kWheelWidth,kRimSize,kSteer,kEngine,kBrakes,kTrans,kPaint,0x96853611u,0x7E462AECu,0x607F6345u,0x5A3D8325u,0x32A87BF6u,
             0x45331854u,0x7C20A488u,0x5B3D6626u,0x3E67C803u,0xF75A745Au,0x96C92330u,0x53C722E4u,0x3DB98196u,0x8B99C9BCu,0xE2CC7268u,0x79259AC6u}){
             const auto id=readSlot(v,slot);
             if(id>0 && listedFor(v,slot,uint32_t(id)))list.push_back({slot,uint32_t(id),false,slotName(slot)});
@@ -615,9 +614,6 @@ void buildSmart(ui::Menu& m) {
 void createPages() {
     loadLocks();
     g_smart = ui::create("Smart tuning", "vehicle_shop");
-    g_rec = ui::create("Recommendations", "vehicle_shop");
-    g_presets = ui::create("Performance presets", "vehicle_shop");
-    g_style = ui::create("Stance & styling", "vehicle_shop");
     g_current = ui::create("Current configuration", "vehicle_shop");
     coursePage=ui::create("赛事整车预设","vehicle_shop");
     ui::get(coursePage).rebuild=buildCourses;
@@ -629,16 +625,13 @@ void createPages() {
     g_preview = ui::create("Preview", "vehicle_shop");
     g_extraPage = ui::create("Extra settings", "vehicle_shop");
     ui::get(g_smart).rebuild = buildSmart;
-    ui::get(g_rec).rebuild = buildRecommend;
-    ui::get(g_presets).rebuild = buildPresets;
-    ui::get(g_style).rebuild = buildStyle;
     ui::get(g_current).rebuild = buildCurrent;
     ui::get(g_plansPage).rebuild = buildPlans;
     ui::get(g_undoPage).rebuild = buildUndo;
     ui::get(g_options).rebuild = buildOptions;
     ui::get(g_preview).rebuild = buildPreview;
     ui::get(g_extraPage).rebuild = buildExtra;
-    for (int id : {g_smart, g_rec, g_presets, g_style, g_current, g_plansPage, g_undoPage, g_options, g_preview, g_extraPage})
+    for (int id : {g_smart, g_current, g_plansPage, g_undoPage, g_options, g_preview, g_extraPage})
         ui::get(id).remember = false;
 }
 

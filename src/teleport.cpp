@@ -391,6 +391,33 @@ static Result landImpl(Request r) {
         util::notify(i18n::tr("%s: the ground there didn't load (off the map?), so you're back where you were").c_str(), label.c_str());
         return out;
     }
+    // Shop forecourt (2026-12-25): after the ground is known (a roof counts), land on a ROAD NODE beside the
+    // door rather than on the roof/bridge above it. Ask the navigation at the ground and lower heights, and
+    // keep only nodes at or below the ground found (a bridge deck above the street is rejected). Facing the door.
+    if (r.shopForecourt && !L.water && game::nativeOk(kVehicleNode)) {
+        const float zs[] = {L.ground, L.ground - 4.f, L.ground - 8.f, L.ground - 15.f, L.ground - 30.f, L.ground - 50.f, 5.f, 0.f, -3.f};
+        Vector3 best; bool got = false; float bestD = 1e9f;
+        for (float zz : zs) {
+            Vector3 n;
+            if (!roadNode(game::vec(x, y, zz), &n)) continue;
+            const float d = std::hypot(n.x - x, n.y - y);
+            if (d > 60.f || n.z > L.ground + 0.5f) continue;
+            if (d < bestD) { best = n; bestD = d; got = true; }
+        }
+        if (got) {
+            const Vector3 at = game::vec(best.x, best.y, best.z + lift(e));
+            game::teleport(e, at);
+            ENTITY::SET_ENTITY_HEADING(e, std::atan2(-(x - best.x), (y - best.y)));
+            release(e);
+            util::log("teleport: %s: shop forecourt road node (%.1f, %.1f, %.1f) facing shop (%.1f, %.1f), %.1f m away (ground %.1f)", label.c_str(),
+                      best.x, best.y, best.z, x, y, bestD, L.ground);
+            watch(e, at, best.z - 4.f, home, homeHeading, label);
+            if (!r.quiet) util::notify(i18n::tr("Teleported to the road in front of %s").c_str(), label.c_str());
+            out.ok = true; out.ground = out.z = best.z;
+            return out;
+        }
+        util::log("teleport: %s: no road node at/below ground %.1f within 60 m of the shop door (%.1f, %.1f): keeping the street fallback", label.c_str(), L.ground, x, y);
+    }
     const float up = L.water && game::isPed(e) ? 0.5f : lift(e);
     Vector3 surf = game::vec(x, y, L.z);
     if (r.street && !L.water && streetBeside(e, x, y, L.ground, r.streetBelow, &surf))

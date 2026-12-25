@@ -232,6 +232,7 @@ int buildMenu() {
     trucks.remember = false;
     auto& equipment = ui::get(id_equipment);
     equipment.remember = false;
+    main.info("车辆评分提示", "开启传动与声音（Drivetrain & Sound）后，车辆评分可能大幅下降，具体原因未知，实测会出现这种情况；想保持原评分可在使用后关闭并复查车辆评分。");
     main.toggle(
         "Enabled", &s.enabled,
         "Apply your settings to the current vehicle. Switch off to release the controls and return to the original gearbox.",

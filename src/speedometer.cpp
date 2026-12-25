@@ -121,6 +121,7 @@ std::string checkText() {
 }  // namespace
 
 bool enabled() { return g_on; }
+bool bottomRightActive() { return g_on && g_place == BOTTOM_RIGHT; }
 
 void load() {
     util::Ini ini;

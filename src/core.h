@@ -676,6 +676,7 @@ int buildMenu();   // linked from Vehicle
 void tick(double now);
 void draw();
 bool enabled();
+bool bottomRightActive();  // speedometer is on and drawn in the bottom-right corner
 }  // namespace speedometer
 // Visuals: ped and vehicle ESP, waypoint marker, crosshair, radar, info panel (visuals.cpp).
 namespace visuals {

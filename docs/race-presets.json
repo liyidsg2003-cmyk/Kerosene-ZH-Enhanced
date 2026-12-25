@@ -7,7 +7,7 @@
       "计时与特技"
     ],
     "goal": "中高动力，兼顾急弯和刹车",
-    "notes": "多弯街道先试运动胎，避开过低悬挂，减少路缘托底。",
+    "notes": "多弯街道先试运动胎，避开过低悬挂，减少路缘托底。以实车试跑为准。",
     "tyre": 13,
     "alternate": 10,
     "height": -0.02,
@@ -16,7 +16,9 @@
     "rebound": 0.116,
     "compression": 0.07,
     "brake": 0.08,
-    "steering": 1.31
+    "steering": 1.31,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
   },
   {
     "name": "雨天柏油",
@@ -28,16 +30,18 @@
       "计时与特技"
     ],
     "goal": "温和动力，适中制动，保留车高",
-    "notes": "标准公路胎比运动胎受雨水影响小，保留现有高度。",
+    "notes": "湿滑柏油优先标准公路胎（综合均衡、柏油损失低）或全地形胎（湿地损失更低但柏油损失较高）；没有独立雨胎，按综合损失取舍，保留现有高度。以实车试跑为准。",
     "tyre": 10,
-    "alternate": 7,
-    "height": null,
+    "alternate": 4,
+    "height": 0,
     "engine": 2,
     "gearbox": 2,
     "rebound": 0.073,
     "compression": 0.06,
     "brake": 0.04,
-    "steering": 0.95
+    "steering": 0.95,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
   },
   {
     "name": "乡村砂石 / 矿区拉力",
@@ -47,16 +51,18 @@
       "计时与特技"
     ],
     "goal": "略升高，兼顾碎石起伏和高速路段",
-    "notes": "拉力沙地胎兼顾砂石与柏油，碎石更多可选全地形。",
-    "tyre": 7,
-    "alternate": 4,
+    "notes": "混合砂石与柏油优先全地形胎；柏油占比高可选拉力胎，烂泥/陡坡换泥地胎。逐步升高。以实车试跑为准。",
+    "tyre": 4,
+    "alternate": 7,
     "height": 0.045,
     "engine": 3,
     "gearbox": 3,
     "rebound": 0.1,
     "compression": 0.06,
     "brake": 0.04,
-    "steering": 0.95
+    "steering": 0.95,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
   },
   {
     "name": "硬石爬坡 / 混合山路",
@@ -76,7 +82,9 @@
     "rebound": 0.073,
     "compression": 0.06,
     "brake": 0.04,
-    "steering": 1.31
+    "steering": 1.31,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
   },
   {
     "name": "湿地 / 沼泽冲刺",
@@ -95,7 +103,9 @@
     "rebound": 0.05,
     "compression": 0.05,
     "brake": 0.02,
-    "steering": 1.31
+    "steering": 1.31,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
   },
   {
     "name": "普通组 / 铺装赛道",
@@ -103,8 +113,8 @@
     "series": [
       "Gellhorn 国际赛道"
     ],
-    "goal": "高动力，降低车身，加强制动",
-    "notes": "干燥柏油可用赛道胎。多弯且路况复杂时可试运动胎。",
+    "goal": "高动力，降低车身，综合调校加强制动",
+    "notes": "干燥柏油优先赛道胎；湿地或复杂路况降低到运动胎更稳。先看赛事评级上限，再决定引擎等级。以实车试跑为准。",
     "tyre": 19,
     "alternate": 13,
     "height": -0.03,
@@ -113,7 +123,9 @@
     "rebound": 0.116,
     "compression": 0.07,
     "brake": 0.08,
-    "steering": 0.95
+    "steering": 0.95,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
   },
   {
     "name": "超跑组 / 圈速",
@@ -122,8 +134,8 @@
       "Gellhorn 国际赛道",
       "计时与特技"
     ],
-    "goal": "低车身，偏硬悬挂，重刹优先",
-    "notes": "干地优先赛道胎，公路损失低。雨天和砂石损失大。",
+    "goal": "低车身，偏硬悬挂，综合调校重刹优先",
+    "notes": "干地优先赛道胎；雨天或砂石换运动/标准胎；超跑评级常超街头赛上限，先确认赛事允许范围，必要时降引擎等级。",
     "tyre": 19,
     "alternate": 13,
     "height": -0.04,
@@ -132,7 +144,9 @@
     "rebound": 0.159,
     "compression": 0.08,
     "brake": 0.12,
-    "steering": 0.95
+    "steering": 0.95,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
   },
   {
     "name": "直线加速 / Dragway",
@@ -143,16 +157,18 @@
       "计时与特技"
     ],
     "goal": "动力优先，保留车高，适中制动",
-    "notes": "干燥直线先试直线胎，雨天损失高。未实测起步时间。",
+    "notes": "干燥直线先试直线胎；雨天换运动/全地形；纯直线可试 Drag 胎（与直线胎同配方，不重复推荐轮组）；先看赛事评级上限，起步时间以实测为准。攻略说法/待实测。",
     "tyre": 16,
     "alternate": 13,
-    "height": null,
+    "height": 0,
     "engine": 4,
     "gearbox": 3,
     "rebound": 0.15,
     "compression": 0.07,
     "brake": 0.06,
-    "steering": 0.95
+    "steering": 0.95,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
   },
   {
     "name": "短道淘汰 / 铺装",
@@ -161,7 +177,7 @@
       "Boone 淘汰赛"
     ],
     "goal": "低车身，大转角，侧重入弯制动",
-    "notes": "弯道密集先试运动胎，保留路缘余量。平整干地可试赛道胎。",
+    "notes": "弯道密集先试运动胎，保留路缘余量；平整干地可试赛道胎。以实车试跑为准。",
     "tyre": 13,
     "alternate": 19,
     "height": -0.02,
@@ -170,7 +186,9 @@
     "rebound": 0.116,
     "compression": 0.07,
     "brake": 0.08,
-    "steering": 1.31
+    "steering": 1.31,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
   },
   {
     "name": "短道淘汰 / 土路",
@@ -188,25 +206,9 @@
     "rebound": 0.1,
     "compression": 0.06,
     "brake": 0.04,
-    "steering": 1.31
-  },
-  {
-    "name": "泥地竞速 / 泥地挑战",
-    "vehicle": "汽车越野",
-    "series": [
-      "泥地俱乐部"
-    ],
-    "goal": "升高底盘，兼顾动力与起伏",
-    "notes": "泥卡车、四轮 ATV 优先泥地胎。适度升高以防车底擦地。",
-    "tyre": 1,
-    "alternate": 4,
-    "height": 0.075,
-    "engine": 3,
-    "gearbox": 3,
-    "rebound": 0.073,
-    "compression": 0.06,
-    "brake": 0.04,
-    "steering": 0.95
+    "steering": 1.31,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
   },
   {
     "name": "跋山爬坡 / 松土陡坡",
@@ -226,7 +228,9 @@
     "rebound": 0.05,
     "compression": 0.05,
     "brake": 0.02,
-    "steering": 1.31
+    "steering": 1.31,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
   },
   {
     "name": "椭圆赛 / 椭圆挑战",
@@ -244,7 +248,9 @@
     "rebound": 0.1,
     "compression": 0.06,
     "brake": 0.04,
-    "steering": 0.95
+    "steering": 0.95,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
   },
   {
     "name": "滞空时间 / 特技跳跃",
@@ -263,11 +269,13 @@
     "rebound": 0.159,
     "compression": 0.12,
     "brake": 0.06,
-    "steering": 0.95
+    "steering": 0.95,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
   },
   {
     "name": "摩托街道 / 雨天",
-    "vehicle": "摩托车",
+    "vehicle": "摩托",
     "series": [
       "Gellhorn 国际赛道",
       "计时与特技"
@@ -276,17 +284,19 @@
     "notes": "公路摩托胎比运动摩托胎受雨水影响小。",
     "tyre": 23,
     "alternate": 24,
-    "height": null,
+    "height": 0,
     "engine": 2,
     "gearbox": 2,
     "rebound": 0.073,
     "compression": 0.06,
     "brake": 0.04,
-    "steering": null
+    "steering": 0,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
   },
   {
     "name": "摩托组 / 铺装计时",
-    "vehicle": "摩托车",
+    "vehicle": "摩托",
     "series": [
       "Gellhorn 国际赛道",
       "计时与特技"
@@ -295,17 +305,19 @@
     "notes": "干地弯道、直线计时选运动摩托胎。湿滑路面换公路摩托胎。",
     "tyre": 24,
     "alternate": 23,
-    "height": null,
+    "height": 0,
     "engine": 4,
     "gearbox": 3,
     "rebound": 0.116,
     "compression": 0.07,
     "brake": 0.08,
-    "steering": null
+    "steering": 0,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
   },
   {
     "name": "越野摩托 / 泥地跳台",
-    "vehicle": "摩托车",
+    "vehicle": "摩托",
     "series": [
       "泥地俱乐部",
       "计时与特技"
@@ -313,14 +325,16 @@
     "goal": "中等动力，偏软悬挂",
     "notes": "越野摩托胎适合泥地、山坡和土坡跳台，柏油路损失大。",
     "tyre": 25,
-    "alternate": null,
-    "height": null,
+    "alternate": 0,
+    "height": 0,
     "engine": 3,
     "gearbox": 2,
     "rebound": 0.05,
     "compression": 0.05,
     "brake": 0.02,
-    "steering": null
+    "steering": 0,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
   },
   {
     "name": "自行车公路计时",
@@ -332,13 +346,15 @@
     "notes": "铺装路优先公路自行车胎。",
     "tyre": 29,
     "alternate": 28,
-    "height": null,
-    "engine": null,
-    "gearbox": null,
-    "rebound": null,
-    "compression": null,
-    "brake": null,
-    "steering": null
+    "height": 0,
+    "engine": 0,
+    "gearbox": 0,
+    "rebound": 0,
+    "compression": 0,
+    "brake": 0,
+    "steering": 0,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
   },
   {
     "name": "自行车混合路线",
@@ -350,13 +366,15 @@
     "notes": "通用胎适合铺装和零碎土路。",
     "tyre": 28,
     "alternate": 29,
-    "height": null,
-    "engine": null,
-    "gearbox": null,
-    "rebound": null,
-    "compression": null,
-    "brake": null,
-    "steering": null
+    "height": 0,
+    "engine": 0,
+    "gearbox": 0,
+    "rebound": 0,
+    "compression": 0,
+    "brake": 0,
+    "steering": 0,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
   },
   {
     "name": "山地自行车",
@@ -368,12 +386,329 @@
     "notes": "松土山地优先越野自行车胎。",
     "tyre": 27,
     "alternate": 28,
-    "height": null,
-    "engine": null,
-    "gearbox": null,
-    "rebound": null,
-    "compression": null,
-    "brake": null,
-    "steering": null
+    "height": 0,
+    "engine": 0,
+    "gearbox": 0,
+    "rebound": 0,
+    "compression": 0,
+    "brake": 0,
+    "steering": 0,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
+  },
+  {
+    "name": "泥地俱乐部 · 滞空时间（保守）",
+    "vehicle": "汽车越野",
+    "series": [
+      "乡村越野赛",
+      "泥地俱乐部"
+    ],
+    "goal": "中动力，柔和压缩，飞坡落地留余量",
+    "notes": "30 秒 1600 分，飞坡反转；先保落地余量，轻量动力与柔和压缩。攻略建议全改 Sanchez + 氮气；本车按可用件匹配。",
+    "tyre": 4,
+    "alternate": 1,
+    "height": 0.045,
+    "engine": 2,
+    "gearbox": 2,
+    "rebound": 0.073,
+    "compression": 0.06,
+    "brake": 0.04,
+    "steering": 0.95,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
+  },
+  {
+    "name": "泥地俱乐部 · 滞空时间（均衡）",
+    "vehicle": "汽车越野",
+    "series": [
+      "乡村越野赛",
+      "泥地俱乐部"
+    ],
+    "goal": "中高动力，压缩略硬，给落地留余量",
+    "notes": "30 秒 1600 分，飞坡反转；中等升高与较强制动/压缩，配合氮气。",
+    "tyre": 4,
+    "alternate": 1,
+    "height": 0.06,
+    "engine": 3,
+    "gearbox": 3,
+    "rebound": 0.116,
+    "compression": 0.07,
+    "brake": 0.08,
+    "steering": 0.95,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
+  },
+  {
+    "name": "泥地俱乐部 · 滞空时间（激进）",
+    "vehicle": "汽车越野",
+    "series": [
+      "乡村越野赛",
+      "泥地俱乐部"
+    ],
+    "goal": "高动力，硬压缩，优先起跳速度",
+    "notes": "30 秒 1600 分，飞坡反转；高动力+较硬压缩，吃满氮气与起跳速度，风险高。",
+    "tyre": 4,
+    "alternate": 1,
+    "height": 0.06,
+    "engine": 4,
+    "gearbox": 3,
+    "rebound": 0.159,
+    "compression": 0.12,
+    "brake": 0.06,
+    "steering": 0.95,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
+  },
+  {
+    "name": "泥地俱乐部 · 直线加速（保守）",
+    "vehicle": "汽车越野",
+    "series": [
+      "乡村越野赛",
+      "泥地俱乐部"
+    ],
+    "goal": "中动力，直线干地，适度起步",
+    "notes": "Drag Trial 走中间干地，起步全氮气；保守档保留中动力与适中调校，先练路线。",
+    "tyre": 4,
+    "alternate": 7,
+    "height": 0,
+    "engine": 3,
+    "gearbox": 2,
+    "rebound": 0.1,
+    "compression": 0.06,
+    "brake": 0.04,
+    "steering": 0.95,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
+  },
+  {
+    "name": "泥地俱乐部 · 直线加速（均衡）",
+    "vehicle": "汽车越野",
+    "series": [
+      "乡村越野赛",
+      "泥地俱乐部"
+    ],
+    "goal": "高动力，直线干地，氮气起步",
+    "notes": "Drag Trial 走中间干地，起步全氮气；均衡档高动力+直线取向调校。",
+    "tyre": 4,
+    "alternate": 7,
+    "height": 0,
+    "engine": 4,
+    "gearbox": 3,
+    "rebound": 0.15,
+    "compression": 0.07,
+    "brake": 0.06,
+    "steering": 0.95,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
+  },
+  {
+    "name": "泥地俱乐部 · 直线加速（激进）",
+    "vehicle": "汽车越野",
+    "series": [
+      "乡村越野赛",
+      "泥地俱乐部"
+    ],
+    "goal": "顶格动力，直线干地，全程氮气",
+    "notes": "Drag Trial 走中间干地，起步全氮气；激进档顶格动力与直线调校，适合短直线。",
+    "tyre": 4,
+    "alternate": 7,
+    "height": 0,
+    "engine": 4,
+    "gearbox": 3,
+    "rebound": 0.159,
+    "compression": 0.08,
+    "brake": 0.12,
+    "steering": 0.95,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
+  },
+  {
+    "name": "泥地俱乐部 · 爬坡（保守）",
+    "vehicle": "汽车越野",
+    "series": [
+      "乡村越野赛",
+      "泥地俱乐部"
+    ],
+    "goal": "中等动力，软悬挂，稳步爬坡",
+    "notes": "Hill Climb 20 秒登顶；泥地胎+逐步升高，柔和动力避免打滑。",
+    "tyre": 1,
+    "alternate": 4,
+    "height": 0.09,
+    "engine": 2,
+    "gearbox": 2,
+    "rebound": 0.05,
+    "compression": 0.05,
+    "brake": 0.02,
+    "steering": 1.31,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
+  },
+  {
+    "name": "泥地俱乐部 · 爬坡（均衡）",
+    "vehicle": "汽车越野",
+    "series": [
+      "乡村越野赛",
+      "泥地俱乐部"
+    ],
+    "goal": "中高动力，软悬挂，大转角爬坡",
+    "notes": "Hill Climb 20 秒登顶；泥地胎+升高 15cm，偏软悬挂与大转角。",
+    "tyre": 1,
+    "alternate": 4,
+    "height": 0.15,
+    "engine": 3,
+    "gearbox": 2,
+    "rebound": 0.05,
+    "compression": 0.05,
+    "brake": 0.02,
+    "steering": 1.31,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
+  },
+  {
+    "name": "泥地俱乐部 · 爬坡（激进）",
+    "vehicle": "汽车越野",
+    "series": [
+      "乡村越野赛",
+      "泥地俱乐部"
+    ],
+    "goal": "高动力，软悬挂，冲坡优先",
+    "notes": "Hill Climb 20 秒登顶；泥地胎+高底盘，顶格动力+氮气冲坡，注意侧倾。",
+    "tyre": 1,
+    "alternate": 4,
+    "height": 0.15,
+    "engine": 4,
+    "gearbox": 3,
+    "rebound": 0.05,
+    "compression": 0.05,
+    "brake": 0.02,
+    "steering": 1.31,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
+  },
+  {
+    "name": "泥地俱乐部 · 泥地多弯（保守）",
+    "vehicle": "汽车越野",
+    "series": [
+      "乡村越野赛",
+      "泥地俱乐部"
+    ],
+    "goal": "中动力，大转角，连续土弯稳定",
+    "notes": "Dirt Track Trial 2:45 连续土路弯道；泥地/全地形胎+小幅升高，先保抓地与车身稳定。",
+    "tyre": 4,
+    "alternate": 1,
+    "height": 0.045,
+    "engine": 2,
+    "gearbox": 2,
+    "rebound": 0.1,
+    "compression": 0.06,
+    "brake": 0.04,
+    "steering": 1.31,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
+  },
+  {
+    "name": "泥地俱乐部 · 泥地多弯（均衡）",
+    "vehicle": "汽车越野",
+    "series": [
+      "乡村越野赛",
+      "泥地俱乐部"
+    ],
+    "goal": "中高动力，大转角，连续土弯",
+    "notes": "Dirt Track Trial 2:45 连续土路弯道；泥地胎+升高 7.5cm，大转角与适中制动。",
+    "tyre": 1,
+    "alternate": 4,
+    "height": 0.075,
+    "engine": 3,
+    "gearbox": 3,
+    "rebound": 0.1,
+    "compression": 0.06,
+    "brake": 0.04,
+    "steering": 1.31,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
+  },
+  {
+    "name": "泥地俱乐部 · 泥地多弯（激进）",
+    "vehicle": "汽车越野",
+    "series": [
+      "乡村越野赛",
+      "泥地俱乐部"
+    ],
+    "goal": "高动力，大转角，连续土弯快跑",
+    "notes": "Dirt Track Trial 2:45 连续土路弯道；泥地胎+略高车身，高动力与较强制动，适合熟悉路线。",
+    "tyre": 1,
+    "alternate": 4,
+    "height": 0.09,
+    "engine": 4,
+    "gearbox": 3,
+    "rebound": 0.116,
+    "compression": 0.07,
+    "brake": 0.08,
+    "steering": 1.31,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
+  },
+  {
+    "name": "泥地俱乐部 · 椭圆赛（保守）",
+    "vehicle": "汽车越野",
+    "series": [
+      "乡村越野赛",
+      "泥地俱乐部"
+    ],
+    "goal": "中动力，大转角，土质椭圆稳跑",
+    "notes": "Oval Trial 20 秒一圈土质椭圆；全地形胎+小幅升高，偏大转角应对持续转向。",
+    "tyre": 4,
+    "alternate": 1,
+    "height": 0.02,
+    "engine": 2,
+    "gearbox": 2,
+    "rebound": 0.1,
+    "compression": 0.06,
+    "brake": 0.04,
+    "steering": 1.31,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
+  },
+  {
+    "name": "泥地俱乐部 · 椭圆赛（均衡）",
+    "vehicle": "汽车越野",
+    "series": [
+      "乡村越野赛",
+      "泥地俱乐部"
+    ],
+    "goal": "中高动力，大转角，椭圆均衡",
+    "notes": "Oval Trial 20 秒一圈土质椭圆；全地形胎+升高 3cm，中高动力与大转角。",
+    "tyre": 4,
+    "alternate": 1,
+    "height": 0.03,
+    "engine": 3,
+    "gearbox": 3,
+    "rebound": 0.1,
+    "compression": 0.06,
+    "brake": 0.04,
+    "steering": 1.31,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
+  },
+  {
+    "name": "泥地俱乐部 · 椭圆赛（激进）",
+    "vehicle": "汽车越野",
+    "series": [
+      "乡村越野赛",
+      "泥地俱乐部"
+    ],
+    "goal": "高动力，大转角，椭圆冲刺",
+    "notes": "Oval Trial 20 秒一圈土质椭圆；全地形胎+升高 4cm，高动力与较强制动，保持连续转向。",
+    "tyre": 4,
+    "alternate": 1,
+    "height": 0.04,
+    "engine": 4,
+    "gearbox": 3,
+    "rebound": 0.116,
+    "compression": 0.07,
+    "brake": 0.08,
+    "steering": 1.31,
+    "unmeasured": true,
+    "source": "PowerPyx / GTA6Wiki guides + parts_compare.tsv decoded values; not measured in game"
   }
 ]

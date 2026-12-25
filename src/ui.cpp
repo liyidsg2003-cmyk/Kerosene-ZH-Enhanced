@@ -75,6 +75,7 @@ inline uint32_t colored(uint32_t base, Tone t) {
 #else
 
 #include "kerosene.h"
+#include "textqueue.h"
 #include "tap_rescue.h"
 #include "dpad_axis.h"
 #if defined(_WIN32) && defined(_MSC_VER)
@@ -1860,6 +1861,9 @@ util::Pad g_padRaw{};      // 0.13.5: the reading pollPad got this frame (addons
 bool g_padRawAny = false;
 DWORD g_pollPressAt[256] = {};      // when the direct pad poll counted a press (GetTickCount)
 DWORD g_handlerPressAt[256] = {};   // when ViceHook's keyboard handler counted one
+DWORD g_keyPressAt[256] = {};       // GetTickCount of the last key press, for ordering with WM_CHAR
+DWORD g_keyMsgTime[256] = {};      // GetMessageTime of the window key message (same clock as WM_CHAR)
+BYTE g_keyScan[256] = {};          // scan code from WM_KEYDOWN lParam (bits 16..23), for WM_CHAR pairing
 
 // 0.14.2 (#335): presses between two of ViceHook's key reads (tap_rescue.h). ViceHook reads keys and pads once a script
 // frame, 12 to 40 times a second on many PCs, so a quick tap could fall between two reads and never reach the menu
@@ -2630,6 +2634,7 @@ void onKeyboard(DWORD key, WORD, BYTE, BOOL, BOOL alt, BOOL wasDown, BOOL isUp) 
             g_handlerPressAt[key] = t;
         }
         ++g_presses[key];
+        g_keyPressAt[key] = GetTickCount();
         g_pressMods[key] = modsFrom(alt);
         g_usingPad = isPadKey(int(key));
         if (g_typedWanted.load(std::memory_order_relaxed) && !isPadKey(int(key))) noteTyped(int(key), alt);
@@ -2919,6 +2924,7 @@ static void pollPad() {
             g_rescue.seen(m.vk, uint32_t(t));  // 0.14.2 (#335): a press the menu got (a tap the poll saw is no tap to add)
             if (t - g_handlerPressAt[m.vk] >= 300) {  // not already counted by the handler: one press, one step
                 ++g_presses[m.vk];
+                g_keyPressAt[m.vk] = t;
                 g_usingPad = true;
                 g_pollPressAt[m.vk] = t;
             }
@@ -3033,6 +3039,7 @@ static void rescueTaps() {
         if (tap.gen ? g_padSawGen[tap.key].has(tap.gen) : !missed) continue;
         if (blocked || !g_rescueKey[tap.key].load() || (isPadKey(tap.key) && !padOk)) continue;
         ++g_presses[tap.key];
+        g_keyPressAt[tap.key] = t;
         g_pressMods[tap.key] = modsFrom(FALSE);
         if (isPadKey(tap.key)) g_usingPad = true;
         if (++g_rescued <= 5)
@@ -3195,6 +3202,37 @@ struct TextEntry {
     double repNext = 0;
     double repSince = 0;         // 0.13.1: when it was pressed (a repeat stops after kRepeatMost: a stuck key, #260)
 } g_text;
+// Characters from the game window's WM_CHAR / WM_UNICHAR messages (real text, including IME / Chinese).  The
+// keyboard-handler path only gives virtual keys and keyToText, which is empty for IME text; keeping this queue
+// lets a text box receive what Windows actually typed.  Guarded by a mutex: the messages arrive on the window thread.
+std::mutex g_charMx;
+textqueue::Utf16Queue g_charQ;
+textqueue::PendingKey g_pendingKeyEcho;   // last key-path character, to drop its WM_CHAR echo arriving next frame
+uint64_t g_charSeq = 0;   // arrival sequence for char events (window thread)
+void charQueuePushUnit(uint16_t u, uint64_t at = 0, uint32_t scan = 0) {
+    std::lock_guard<std::mutex> lk(g_charMx);
+    g_charQ.pushUnit(u, at, scan, false);
+}
+void charQueuePushCodepoint(unsigned int cp, uint64_t at = 0) {
+    std::lock_guard<std::mutex> lk(g_charMx);
+    g_charQ.pushCodepoint(cp, at, 0, false);
+}
+void charQueuePushText(const std::wstring& w, uint64_t at = 0) {
+    std::lock_guard<std::mutex> lk(g_charMx);
+    g_charQ.pushText(w, at, 0, true);
+}
+std::deque<textqueue::CharEvent> charQueueTake() {
+    std::lock_guard<std::mutex> lk(g_charMx);
+    std::deque<textqueue::CharEvent> out = g_charQ.take();
+    for (auto& e : out) e.seq = ++g_charSeq;
+    return out;
+}
+void charQueueClear() {
+    std::lock_guard<std::mutex> lk(g_charMx);
+    g_charQ.clear();
+    g_charQ.clearImeResults();
+    g_pendingKeyEcho = textqueue::PendingKey{};
+}
 // Keys held when a text box closed: kept from the game (and the key messages from the game window) until let go, so the
 // Enter or Esc that closed it, or a held Backspace, doesn't reach it (Esc is the game's pause menu).
 // 0.14.1 (issue #332 by XIYBHK): while any of them read as held, the whole keyboard and the pad's d-pad, A and B were kept
@@ -3380,6 +3418,7 @@ bool clearAll() {
 
 // Ends the typing (no callback here): what's held now is kept from the game until it's let go.
 void endTyping() {
+    charQueueClear();
     g_text.active = false;
     g_text.live = false;
     g_text.repVk = 0;
@@ -3400,7 +3439,7 @@ bool repeatable(int vk, bool ctrl) {
 enum class KeyResult { None, Changed, Done, Cancel, Leave };
 
 // One key (a press, or a repeat of the held one) in the text box.
-KeyResult textKey(int vk, bool repeat, bool shift, bool ctrl, bool alt) {
+KeyResult textKey(int vk, bool repeat, bool shift, bool ctrl, bool alt, const std::string* presetText = nullptr) {
     std::string& v = g_text.value;
     size_t& c = g_text.caret;
     if (c > v.size()) c = v.size();
@@ -3439,7 +3478,9 @@ KeyResult textKey(int vk, bool repeat, bool shift, bool ctrl, bool alt) {
         }
     }
     std::string t;
-    if (KeyTextFn fn = keyTextFn()) {
+    if (presetText) {
+        t = *presetText;
+    } else if (KeyTextFn fn = keyTextFn()) {
         char buf[16] = {};
         const int n = fn(DWORD(vk), buf, int(sizeof buf));
         if (n > 0 && n < int(sizeof buf)) t.assign(buf, size_t(n));
@@ -3452,7 +3493,8 @@ KeyResult textKey(int vk, bool repeat, bool shift, bool ctrl, bool alt) {
     return insertText(t, false) ? KeyResult::Changed : KeyResult::None;
 }
 
-// A frame of typing: every key pressed since the last frame, then the held key's repeats.
+// A frame of typing: message characters (WM_CHAR/IME) and key presses are merged in arrival order using
+// their timestamps (same millisecond: key press first, then its WM_CHAR), then the held key repeats.
 void textInputFrame(double now) {
     if (!g_text.active) return;
     const bool shift = g_down[VK_SHIFT] || g_down[VK_LSHIFT] || g_down[VK_RSHIFT];
@@ -3460,18 +3502,66 @@ void textInputFrame(double now) {
     const bool alt = g_down[VK_MENU] || g_down[VK_LMENU] || g_down[VK_RMENU];
     bool changed = false;
     KeyResult end = KeyResult::None;
-    auto handle = [&](int vk, bool repeat) {
-        const KeyResult r = textKey(vk, repeat, shift, ctrl, alt);
-        if (r == KeyResult::Changed) changed = true;
-        else if (r != KeyResult::None) end = r;
-    };
-    for (int vk = 1; vk < 256 && end == KeyResult::None; ++vk) {
+    const std::deque<textqueue::CharEvent> queued = charQueueTake();
+    // Virtual-key presses this frame, with their Windows message time where known.
+    std::vector<textqueue::KeyPress> keys;
+    for (int vk = 1; vk < 256; ++vk) {
         if (!g_pressedNow[vk]) continue;
-        handle(vk, false);
-        if (repeatable(vk, ctrl)) {
-            g_text.repVk = vk;
-            g_text.repNext = now + kRepeatDelayText;
-            g_text.repSince = now;
+        // Use the window message time/scan code only when it belongs to this press (seen within 250 ms);
+        // stale values from an earlier press fall back to the press time and scan 0.
+        const bool fresh = textqueue::freshMessageTime(GetTickCount(), g_keyMsgTime[vk], 250);
+        const uint64_t kt = fresh ? uint64_t(g_keyMsgTime[vk]) : uint64_t(g_keyPressAt[vk]);
+        textqueue::KeyPress kp;
+        kp.vk = vk; kp.at = kt; kp.scan = fresh ? g_keyScan[vk] : 0u; kp.ctrl = ctrl; kp.alt = alt; kp.shift = shift;
+        const bool modifier = isModifier(vk);
+        kp.editing = vk == VK_BACK || vk == VK_DELETE || vk == VK_LEFT || vk == VK_RIGHT ||
+                     vk == VK_HOME || vk == VK_END || vk == VK_RETURN || vk == VK_ESCAPE ||
+                     modifier || (ctrl && !alt);
+        if (!kp.editing) {
+            if (KeyTextFn fn = keyTextFn()) {
+                char buf[16] = {};
+                const int n = fn(DWORD(vk), buf, int(sizeof buf));
+                if (n > 0 && n < int(sizeof buf)) kp.text.assign(buf, size_t(n));
+            } else if (const char ch = charFor(vk, shift)) kp.text.assign(1, ch);
+            for (unsigned char ch : kp.text) if (ch < 0x20 || ch == 0x7F) { kp.text.clear(); break; }
+            // keyToText does not read Caps Lock; WM_CHAR does.  When Caps Lock is on and the key text is one
+            // ASCII letter, use the upper-case form so key and message text agree (and insert the right case).
+            if (kp.text.size() == 1 && ((kp.text[0] >= 'a' && kp.text[0] <= 'z') || (kp.text[0] >= 'A' && kp.text[0] <= 'Z'))) {
+                const bool caps = (GetKeyState(VK_CAPITAL) & 1) != 0;
+                const bool upper = caps ^ kp.shift;
+                kp.text[0] = upper ? char(toupper((unsigned char)kp.text[0])) : char(tolower((unsigned char)kp.text[0]));
+            }
+        }
+        keys.push_back(kp);
+    }
+    // The pure planner decides order and duplicate suppression; this loop applies it to the text box.
+    const std::vector<textqueue::FrameAction> plan = textqueue::planInputFrame(keys, queued);
+    for (const textqueue::FrameAction& act : plan) {
+        if (end != KeyResult::None) break;
+        if (act.kind == textqueue::FrameAction::Key) {
+            const textqueue::KeyPress& kp = keys[act.index];
+            if (!act.suppress) {
+                const KeyResult r = (!kp.editing && !kp.text.empty())
+                    ? textKey(kp.vk, false, kp.shift, kp.ctrl, kp.alt, &kp.text)
+                    : textKey(kp.vk, false, kp.shift, kp.ctrl, kp.alt);
+                if (r == KeyResult::Changed) changed = true;
+                else if (r != KeyResult::None) end = r;
+                if (r == KeyResult::Changed && !kp.editing && !kp.text.empty()) {
+                    g_pendingKeyEcho.active = true;
+                    g_pendingKeyEcho.scan = kp.scan;
+                    g_pendingKeyEcho.text = kp.text;
+                    g_pendingKeyEcho.at = kp.at;
+                }
+            }
+            if (repeatable(kp.vk, kp.ctrl)) { g_text.repVk = kp.vk; g_text.repNext = now + kRepeatDelayText; g_text.repSince = now; }
+        } else {
+            const textqueue::CharEvent& ev = queued[act.index];
+            // A key-path character inserted last frame may echo as WM_CHAR this frame: drop the echo once.
+            if (!ev.ime && textqueue::consumePendingEcho(g_pendingKeyEcho, ev.scan, ev.text, ev.at)) continue;
+            // IME result is inserted once; a following WM_CHAR/WM_IME_CHAR echoing the same text is dropped.
+            if (!ev.ime && g_charQ.isDuplicate(ev.text, uint32_t(ev.at))) continue;
+            if (insertText(ev.text, false)) changed = true;
+            if (ev.ime) g_charQ.addImeResult(ev.text, uint32_t(ev.at));
         }
     }
     // The held key repeats (one that was let go stops; a press of it this frame has just been handled).
@@ -3485,7 +3575,12 @@ void textInputFrame(double now) {
         } else if (!g_pressedNow[rv]) {
             if (g_text.repNext < now - 0.25) g_text.repNext = now;  // a long frame: no burst
             for (int k = 0; k < 3 && now >= g_text.repNext && end == KeyResult::None; ++k) {
-                handle(rv, true);
+                // repeats are virtual key repeats: skip if a message character is already queued this frame
+                if (queued.empty()) {
+                    const KeyResult r = textKey(rv, true, shift, ctrl, alt);
+                    if (r == KeyResult::Changed) changed = true;
+                    else if (r != KeyResult::None) end = r;
+                }
                 g_text.repNext += kRepeatRateText;
             }
         }
@@ -3568,13 +3663,68 @@ LRESULT CALLBACK guardProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     switch (m) {
     case WM_KEYDOWN: case WM_SYSKEYDOWN:
         if (m == WM_SYSKEYDOWN && wp == VK_F4) break;  // Alt+F4 still closes the game
+        if (vk > 0 && vk < 256) { g_keyMsgTime[vk] = uint32_t(GetMessageTime()); g_keyScan[vk] = BYTE((lp >> 16) & 0xFF); }
         if (mode == 1) { g_guardAte[vk] = true; return 0; }
         if (mode == 2 && g_guardAte[vk].load()) return 0;  // a kept key's auto-repeat
         break;
     case WM_KEYUP: case WM_SYSKEYUP:
+        if (vk > 0 && vk < 256) { g_keyMsgTime[vk] = 0; g_keyScan[vk] = 0; }
         if (g_guardAte[vk].exchange(false)) return 0;
         break;
-    case WM_CHAR: case WM_SYSCHAR: case WM_DEADCHAR: case WM_SYSDEADCHAR: case WM_UNICHAR:
+    case WM_CHAR: case WM_SYSCHAR: case WM_DEADCHAR: case WM_SYSDEADCHAR:
+        if (mode == 1) {
+            if (m == WM_CHAR) charQueuePushUnit(uint16_t(wp & 0xFFFFu), uint64_t(GetMessageTime()), uint32_t((lp >> 16) & 0xFF));
+            return 0;
+        }
+        if (mode != 0) return 0;
+        break;
+    case WM_UNICHAR:
+        if (wp == UNICODE_NOCHAR) return TRUE;
+        if (mode == 1) {
+            charQueuePushCodepoint(unsigned int(wp), uint64_t(GetMessageTime()));
+            return 0;
+        }
+        if (mode != 0) return 0;
+        break;
+    case 0x0286:  // WM_IME_CHAR (a character produced by an IME that doesn't send WM_CHAR)
+        if (mode == 1) {
+            charQueuePushUnit(uint16_t(wp & 0xFFFFu), uint64_t(GetMessageTime()), uint32_t((lp >> 16) & 0xFF));
+            return 0;
+        }
+        if (mode != 0) return 0;
+        break;
+    case WM_IME_STARTCOMPOSITION: case WM_IME_ENDCOMPOSITION:
+        // Let the default window procedure set up / tear down the IME composition window while typing;
+        // the keys themselves stay blocked from the game.
+        if (mode == 1 || mode == 2) break;
+        break;
+    case WM_IME_COMPOSITION:
+        if (mode == 1) {
+            // Completed IME string: read it through imm32 dynamically (no extra link dependency) and queue it.
+            if ((lp & GCS_RESULTSTR) != 0) {
+                using GetCtx = HIMC (WINAPI*)(HWND);
+                using GetStr = LONG (WINAPI*)(HIMC, DWORD, LPVOID, DWORD);
+                using Release = BOOL (WINAPI*)(HWND, HIMC);
+                static HMODULE imm = LoadLibraryW(L"imm32.dll");
+                static GetCtx getCtx = imm ? reinterpret_cast<GetCtx>(reinterpret_cast<void*>(GetProcAddress(imm, "ImmGetContext"))) : nullptr;
+                static GetStr getStr = imm ? reinterpret_cast<GetStr>(reinterpret_cast<void*>(GetProcAddress(imm, "ImmGetCompositionStringW"))) : nullptr;
+                static Release release = imm ? reinterpret_cast<Release>(reinterpret_cast<void*>(GetProcAddress(imm, "ImmReleaseContext"))) : nullptr;
+                if (getCtx && getStr && release) {
+                    if (HIMC ctx = getCtx(h)) {
+                        const LONG bytes = getStr(ctx, GCS_RESULTSTR, nullptr, 0);
+                        if (bytes > 0 && bytes < 8192) {
+                            std::wstring w(static_cast<size_t>(bytes) / sizeof(wchar_t), L'\0');
+                            getStr(ctx, GCS_RESULTSTR, &w[0], DWORD(bytes));
+                            charQueuePushText(w, uint64_t(GetMessageTime()));
+                        }
+                        release(h, ctx);
+                    }
+                }
+            }
+            // Keep the result captured above and suppress the default procedure's WM_CHAR translation,
+            // otherwise the same result would be queued twice.
+            return 0;
+        }
         if (mode != 0) return 0;
         break;
     case WM_INPUT:
@@ -3688,6 +3838,7 @@ void guardShutdown() {}
 }  // namespace
 
 void textInput(const std::string& prompt, const std::string& initial, std::function<void(const std::string&)> done) {
+    charQueueClear();
     g_text = TextEntry{};
     g_text.active = true;
     g_text.prompt = i18n::tr(prompt);
@@ -3697,6 +3848,7 @@ void textInput(const std::string& prompt, const std::string& initial, std::funct
 }
 void textInputLive(const std::string& initial, std::function<void(const std::string&)> onChange, std::function<void()> onEnter,
                    std::function<void()> onEnd) {
+    charQueueClear();
     g_text = TextEntry{};
     g_text.active = g_text.live = true;
     g_text.value = initial;

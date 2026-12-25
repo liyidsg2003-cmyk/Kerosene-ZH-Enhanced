@@ -1166,8 +1166,13 @@ int buildOptions() {
             ENTITY::SET_ENTITY_ROTATION(v, game::vec(0, 0, r.z), 2, TRUE);
         })
         .link("Mod Shop", shop, "Every slot and part the game lists for the vehicle you're in: engine, brakes, body "
-              "kit, rims, liveries, lights... Full Upgrade, Random Look and Back to Stock too.")
+              "kit, rims, liveries, lights... Random Look and Back to Stock too.")
         .markNew("0.11.1")
+        // 用户要求：把“全车升级”和“真实改装店”入口放到载具页（Vehicle）这一页。
+        .action(i18n::tr("Full Upgrade"), i18n::tr("Raise this vehicle's compatible performance parts to their top tier, keeping ride height; Back to Stock can undo it."), [] {
+            if (game::exists(game::vehicle())) vshop::fullUpgrade();
+        })
+        .link(i18n::tr("Real Mod Shop"), vshop::shopPage(), i18n::tr("Pick a real in-game mod shop, move the vehicle to its service area and wait for the game's own mod shop menu."))
         .link("Saved Vehicles", saved, "Save the vehicle you're in exactly as it is (paint, parts, wheels...) and "
               "spawn it again any time. 10 slots, up to 200.")
         .val([] { return vsaved::usedText(); })
@@ -1188,6 +1193,8 @@ int buildOptions() {
         .link("Speedometer", speedo, "Your vehicle's speed on screen: units, position, peak speed and an accuracy check. Drivetrain & "
               "Sound's tachometer takes its place while it shows.")
         .val([] { return i18n::tr(speedometer::enabled() ? "On" : "Off"); })
+        .link("Vehicle Rating", vshop::statsPage(), "The game's own five vehicle rating bars and road/off-road scores out of 1000, on a page of its own. Turn on its screen overlay to show it bottom-right like the Speedometer (it moves above the Speedometer/tachometer when both are on).")
+        .val([] { return i18n::tr(vshop::ratingHudOn() ? "On" : "Off"); })
         .action("Delete Current Vehicle", "Removes the vehicle you're in (you're put on foot first).", [] {
             Vehicle v = needVehicle();
             if (!v.valid()) return;

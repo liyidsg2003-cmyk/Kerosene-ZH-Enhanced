@@ -289,9 +289,13 @@ void rememberStock(const Vehicle& v, uint32_t slot, int64_t cur) {
 }
 
 // Fits waiting for their check, and batches (Full Upgrade, a saved vehicle) that say how many took when all are checked.
-struct Pending { Vehicle v; uint32_t slot = 0, item = 0; double at = 0; bool added = false; int batch = 0; };
+struct Pending { Vehicle v; uint32_t slot = 0, item = 0; double at = 0; bool added = false; int batch = 0; bool callOk = false; };
 struct Batch { int id = 0; std::string what; int total = 0, done = 0, took = 0; bool noForce = false; };
 std::vector<Pending> g_pending;
+struct AcceptedInstall { Vehicle v; uint32_t item; double until; };
+std::vector<AcceptedInstall> g_accepted;
+void noteAccepted(Vehicle v,uint32_t item){ if(!v.valid()||!item)return; const double now=util::now(); for(auto& a:g_accepted) if(a.v==v&&a.item==item){a.until=now+4.0;return;} g_accepted.push_back({v,item,now+4.0}); }
+bool installAccepted(Vehicle v,uint32_t item){ const double now=util::now(); for(auto& a:g_accepted) if(a.v==v&&a.item==item&&now<a.until) return true; return false; }
 std::vector<Batch> g_batches;
 int g_nextBatch = 1, g_openBatch = 0;
 // The open batch never forces a part the fit native refused on with the game's add (Random Look, without ViceHook's
@@ -564,7 +568,7 @@ bool stillFitting(const Vehicle& v) {
     return true;
 }
 
-void fullUpgrade() {
+void fullUpgradeImpl() {
     const Vehicle v = needCar();
     if (!v.valid() || stillFitting(v)) return;
     const Car& c = car(true);
@@ -708,6 +712,8 @@ namespace rework {
 #include "smartsuite_ui.inl"
 #include "shop_live.inl"
 #include "vehshop_rework.inl"
+#include "vehshop_stats.inl"
+#include "vehshop_shops.inl"
 namespace live {bool activeFor(const Vehicle& v){return trial.v==v&&trial.valid();}}
 bool shopPending(const Vehicle& v){return smartsuite::hasPending(v)||live::checking(v)||live::activeFor(v);}
 void forgetUndoForStock(const Vehicle& v){
@@ -764,6 +770,8 @@ void fitArmour(const char* what, std::initializer_list<std::pair<uint32_t, uint3
 
 // ---- pages -----------------------------------------------------------------------------------------------------------
 int g_root = -1, g_groupPage = -1, g_moreParts = -1, g_everyPart = -1, g_wheels = -1, g_armour = -1;
+int g_forcePage = -1, g_shopPage = -1, g_allTypesPage = -1;
+int g_perfHub = -1, g_wheelsHub = -1, g_appearanceHub = -1, g_paintHub = -1, g_presetHub = -1, g_otherHub = -1;
 int g_group = 0;
 bool g_everything = false;  // Show Every Slot: slots this car doesn't list too, and Every Part in the Game
 bool g_bulletproof = false;
@@ -1041,25 +1049,23 @@ void buildGroup(ui::Menu& m) {
 void buildWheels(ui::Menu& m) {
     const Car& c = car(true);
     if (!game::exists(c.v)) { m.info("Get in a vehicle", "Rims, tires, sizes, camber and stance of the vehicle you're in."); return; }
-    m.link("轮毂款式",rework::g_stanceRims,"可用款式排在前面。选中试装，A 确认，再按 A 还原。");
+    m.link("轮毂款式", rework::g_stanceRims, "游戏原生可用轮毂造型。");
     rework::sliders(m);
+    // 只列游戏原生整套轮胎槽位（Tires / Tires Rear）。抓地力配方、胎面、胎壁只作为套件子件，不作为可选入口。
     std::vector<uint32_t> tyre;
-    for(uint32_t s:{0x90C4FF07u,0x40665BB5u,0x892F1B11u,0x17937B6Au})if(hasSlot(s))tyre.push_back(s);
-    slotLinks(m,tyre);
-    m.toggle("行驶火花（实验）",&rework::sparks,"仅播放粒子，不改抓地、动力或车轮。可能降低帧率，离车关闭。").noSave();
-    m.list("火花位置",&rework::sparkAxle,{"前后轮","前轮","后轮"},"仅在行驶且能定位车轮时播放。").noSave();
-    m.link("高级单件与车轮布局",wheelAdvanced,"按部位选具体配件。车轮布局可能使轮子消失或影响行驶。");
-    m.toggle("Bulletproof Tires", &g_bulletproof, "Your vehicle's tires can't burst (any vehicle you get into while "
-             "this is on).", [] {
-         const Vehicle v = game::vehicle();
-         if (!g_bulletproof && game::exists(v)) VEHICLE::SET_VEHICLE_TYRES_CAN_BURST(v, TRUE);
-     })
-        .action("Fix Tires", "Repairs every tire.", [] {
-            const Vehicle v = game::vehicle();
-            if (!game::exists(v)) return util::notify("Get in a vehicle first");
-            for (int t = 0; t < 8; ++t) VEHICLE::SET_VEHICLE_TYRE_FIXED(v, t);
-            util::notify("Tires fixed");
-        });
+    for (uint32_t s : {0x90C4FF07u, 0x113E14BBu}) if (hasSlot(s)) tyre.push_back(s);
+    slotLinks(m, tyre);
+    m.link("高级单件与车轮布局", wheelAdvanced, "按部位选具体配件。车轮布局可能使轮子消失或影响行驶。");
+    m.toggle("Bulletproof Tires", &g_bulletproof, "Your vehicle's tires can't burst (any vehicle you get into while this is on).", [] {
+        const Vehicle v = game::vehicle();
+        if (!g_bulletproof && game::exists(v)) VEHICLE::SET_VEHICLE_TYRES_CAN_BURST(v, TRUE);
+    });
+    m.action("Fix Tires", "Repairs every tire.", [] {
+        const Vehicle v = game::vehicle();
+        if (!game::exists(v)) return util::notify("Get in a vehicle first");
+        for (int t = 0; t < 8; ++t) VEHICLE::SET_VEHICLE_TYRE_FIXED(v, t);
+        util::notify("Tires fixed");
+    });
 }
 
 void buildAdvancedWheels(ui::Menu& m){
@@ -1122,62 +1128,106 @@ void buildArmour(ui::Menu& m) {
     }).exp();
 }
 
+void buildForce(ui::Menu& m) {
+    m.title = "跨槽位强制装配";
+    const Vehicle v = game::vehicle();
+    if (!game::exists(v)) { m.info("不在车内", "先坐进一辆车。"); return; }
+    m.info("用途", "把任意部件按游戏自己的槽位规则强制装到当前车上（例如本车没有的高位进气管/涉水喉）。只改当前车，不依赖原厂套件列表。");
+    m.action("搜索部件…", "输入名称关键字（如 涉水喉、高位进气管、snorkel）。", [] {
+        ui::textInput("搜索部件:", ui::get(g_forcePage).filter, [](const std::string& s) {
+            ui::get(g_forcePage).filter = util::trim(s);
+            ui::refresh();
+        });
+    }).val([] { return ui::get(g_forcePage).filter.empty() ? "(输入关键字)" : "\"" + ui::get(g_forcePage).filter + "\""; });
+    const std::string f = util::trim(m.filter);
+    if (f.empty()) { m.info("提示", "先搜索一个部件名称，随后在结果里按 A 强制安装。"); return; }
+    auto rows = findParts(f, 120);
+    m.info("结果", "找到 " + std::to_string(rows.size()) + " 个匹配部件；按 A 强制安装到当前车。");
+    for (auto& r : rows) {
+        uint32_t item = r.first;
+        uint32_t slot = slotOf(item);
+        if (!slot) continue;
+        m.action(r.second + " · " + slotName(slot), "按游戏槽位 " + slotName(slot) + " 强制装配。若装入后读数异常仍会以整车部件列表确认。", [item] {
+            const Vehicle vv = game::vehicle();
+            if (!game::exists(vv)) return;
+            fit(vv, slotOf(item), item, true);
+        }).val([item] { return onCar(game::vehicle(), item) ? "已在车上" : std::string(); });
+    }
+    if (rows.empty()) m.info("无匹配", "换个关键字再试。");
+}
+
+void buildPerformanceHub(ui::Menu& m) {
+    m.title = "性能";
+    if (!game::exists(game::vehicle())) { m.info("不在车内", "先坐进一辆车。"); return; }
+    m.action("全车升级 · 保留车高", "把本车兼容的性能件升到最高，保留车高，可恢复原车。", [] { fullUpgradeImpl(); });
+    m.link("动力与制动单件", g_groupPage, "发动机、变速箱、制动、增压、进排气等性能件。", [] { g_group = 0; });
+    m.link("综合操控调校", g_groupPage, "综合操控调校、悬挂与转向。", [] { g_group = 0; });
+    m.link("车辆评分", rework::g_statsPage, "五项原生指标与公路/越野 1000 分评级。");
+    m.link("动力限制与锁定", smartui::g_smart, "查看当前配置，设置动力/悬挂锁定。");
+}
+void buildWheelsHub(ui::Menu& m) {
+    m.title = "车轮与轮胎";
+    if (!game::exists(game::vehicle())) { m.info("不在车内", "先坐进一辆车。"); return; }
+    m.link("轮毂款式", rework::g_stanceRims, "游戏原生可用轮毂造型。", [] {});
+    m.link("整套轮胎", g_wheels, "只换游戏原生轮胎套件：全地形、越野、拉力、赛道等。");
+    m.link("姿态与车轮", rework::g_stancePage, "车高、轮距、胎宽、倾角、偏距。");
+    m.link("尺寸微调", rework::quickPage, "逐档调整轮毂尺寸、胎宽与车高。");
+}
+void buildAppearanceHub(ui::Menu& m) {
+    m.title = "外观";
+    if (!game::exists(game::vehicle())) { m.info("不在车内", "先坐进一辆车。"); return; }
+    if (!groupSlots(1).empty()) m.link("车身外观", g_groupPage, "套件、保险杠、尾翼、侧裙与引擎盖。", [] { g_group = 1; });
+    m.link("灯光配件", g_groupPage, "前大灯、轮圈灯、车顶灯等。", [] { g_group = 4; });
+    m.link("警用与应急", g_groupPage, "警灯、警笛、服务标识。", [] { g_group = 6; });
+    m.link("车牌", g_groupPage, "车牌样式与号码。", [] { g_group = 7; });
+    m.link("全部配件类型", g_allTypesPage, "按游戏分组浏览本车所有槽位。");
+}
+void buildPaintInteriorHub(ui::Menu& m) {
+    m.title = "涂装与内饰";
+    if (!game::exists(game::vehicle())) { m.info("不在车内", "先坐进一辆车。"); return; }
+    m.link("车漆与涂装", rework::g_paintPage, "车漆、材质、条纹与贴花。");
+    m.link("内饰与车窗", g_groupPage, "内饰、座椅、方向盘与车窗贴膜。", [] { g_group = 5; });
+}
+void buildPresetHub(ui::Menu& m) {
+    m.title = "预设与赛事";
+    if (!game::exists(game::vehicle())) { m.info("不在车内", "先坐进一辆车。"); return; }
+    m.link("经典风格预设", rework::g_stylePage, "复古老爷车、日系、低姿态、黑武士、拉力等经典搭配。");
+    m.link("赛事整车预设", smartui::coursePage, "以具体赛事为主、其他路况兜底。", [] { smartui::courseGroup = 0; smartui::courseScope = smartui::twoScope = smartui::bikeScope = 0; });
+    m.link("随机改装", rework::g_randomPage, "随机配色、姿态、轮毂或整车。");
+}
+void buildOtherHub(ui::Menu& m) {
+    m.title = "其他";
+    m.link("进入真实改装店", g_shopPage, "选择游戏内真实改装店，送到店服务区并确认原生菜单。");
+    m.link("跨槽位强制装配", g_forcePage, "按游戏槽位强制装任意部件，例如本车没有的涉水喉。");
+    m.link("全车装甲", g_armour, "防弹玻璃、轮胎装甲、车身装甲、油箱保护。");
+    m.action("恢复原车", "恢复本次会话记录的原始配件。", [] { backToStock(); });
+    m.link("我的方案与撤销", smartui::g_plansPage, "保存的配置方案与撤销。");
+    m.toggle("显示所有槽位（高级）", &g_everything, "显示本车未列出的槽位；可能不受原厂限制。", [] { ui::refresh(); }).exp();
+}
 void buildRoot(ui::Menu& m) {
     load();
     const Car& c = car(true);
     if (!game::exists(c.v)) {
-        m.info("Get in a vehicle", "The Mod Shop changes the vehicle you're in: get in one to see its slots and "
-               "parts.");
+        m.info("Get in a vehicle", "The Mod Shop changes the vehicle you're in: get in one to see its slots and parts.");
         return;
     }
-    if (g_missing)
-        m.info("vehicle_parts.txt is missing", "Copy Kerosene's whole data folder into mods\\Kerosene (not only "
-               "Kerosene.asi). Without it the Mod Shop can't name or group parts.");
-    m.action("全车升级 · 保留车高","优先升级本车兼容的性能件，保留车高。可通过恢复原车还原。",[]{fullUpgrade();});
-    m.link("赛事整车预设",smartui::coursePage,"左右选系列，A 一键应用适配项，右看明细。",[]{smartui::courseGroup=0;smartui::courseScope=smartui::twoScope=smartui::bikeScope=0;});
-    m.link("本车推荐与通用预设",smartui::g_rec,"车型推荐、日常性能预设和外观搭配。");
-    m.link("姿态与外观",rework::g_stancePage,"推荐姿态、整车搭配、前后分调与车高。");
-    m.link("车轮与轮胎",g_wheels,"换轮毂、调尺寸、比较胎质。");
-    m.link("车漆与涂装",rework::g_paintPage,"车身配色、材质、条纹和贴花。");
-    if(!groupSlots(1).empty())m.link("车身外观",g_groupPage,"套件、保险杠、尾翼和侧裙。",[]{g_group=1;});
-    m.link("我的方案与撤销",smartui::g_plansPage,"保存当前配置，进入具体方案可应用、改名或删除。");
-    m.link("随机改装",rework::g_randomPage,"随机单项、整车或仅装饰。");
-    m.link("动力与制动单件",g_groupPage,"手动选择发动机、变速箱、制动和其他性能件。",[]{g_group=0;});
-    m.link("当前配置与锁定",smartui::g_smart,"查看已装配件，设置锁定和详细说明。");
-    for (int g = 0; g < kGroupCount; ++g) {
-        size_t n = 0;
-        for (uint32_t s : c.slots) n += groupOf(s) == g ? 1 : 0;
-        if (!n && !g_everything) continue;
-        if(g==kWheels||g==0||g==1||g==3)continue;
-        static const char* kGroupZh[] = {
-            "动力、制动、传动、悬挂、转向与综合调校；改性能，部分套件会覆盖其他项。",
-            "车身部件、保险杠、尾翼、风挡与车窗；多数只改外观，部分影响气动或重量。",
-            "",  // Wheels & Tires handled above
-            "漆色、涂装、饰件与贴纸；只改外观，不改变性能。",
-            "前大灯与灯光颜色；改灯光外观与照明，通常不影响性能。",
-            "内饰、座椅、方向盘与车窗贴膜；只改车内与玻璃外观。",
-            "警灯、警用套件与服务车辆标识；只对警用/服务车型有意义。",
-            "车牌样式与号码；只改外观。",
-            "游戏里其他或未分类的槽位（含特殊件），可能不受原厂限制。"
-        };
-        const std::string zh = i18n::language()=="zh-CN" && g >= 0 && g < int(sizeof(kGroupZh)/sizeof(kGroupZh[0])) ? kGroupZh[g] : "";
-        std::string desc = zh.empty() ? util::fmt(i18n::tr("%zu slots on this vehicle.").c_str(), n)
-                                      : std::string(zh) + util::fmt("（本车 %zu 个槽位）", n);
-        m.link(kGroups[g], g_groupPage, desc, [g] { g_group = g; })
-            .val([n] { return countText(n); });
-    }
-    m.action("恢复原车","恢复本次会话中记录的原始配件，包含全车升级。",[]{backToStock();})
-        .link("Vehicle Armour", g_armour, "The game's own bulletproof parts: glass, tyres and body armour (it also covers the "
-              "engine), on any vehicle.")
-        .markNew("0.14.5");  // D-E-N-U's #262 (#240): beside Random Look and Back to Stock, which also act on the whole car
+    if (g_missing) m.info("vehicle_parts.txt is missing", "Copy Kerosene's whole data folder into mods\\Kerosene (not only Kerosene.asi).");
+    m.info(carName(), c.readable ? util::fmt("%zu slots read from the game.", c.slots.size()) : "The parts list is read from the game: build 1.0.2.1 only.");
+    m.link("性能", g_perfHub, "发动机、变速箱、制动、悬挂、转向、综合调校、性能件、评分。");
+    m.link("车轮与轮胎", g_wheelsHub, "轮毂、整套轮胎（全地形/越野等）、车高、胎宽、倾角。");
+    m.link("外观", g_appearanceHub, "车身套件、灯光、警用、车牌、全部配件类型。");
+    m.link("涂装与内饰", g_paintHub, "车漆、贴花、内饰、座椅、车窗贴膜。");
+    m.link("预设与赛事", g_presetHub, "经典风格预设、赛事整车预设、随机改装。");
+    m.link("其他", g_otherHub, "进入真实改装店、跨槽位强制装配、装甲、恢复原车、方案。");
     showGuide(m);
-    m.info(carName(), c.readable ? util::fmt(i18n::tr("%zu slots read from the game.").c_str(), c.slots.size())
-                                 : i18n::tr("The parts list is read from the game: build 1.0.2.1 only."));
-    m.toggle("Show Every Slot", &g_everything, "Also the slots this vehicle doesn't list, so any part can go on any "
-             "car. These skip the shop's check, so some may not show.", [] { ui::refresh(); })
-        .exp();
 }
 }  // namespace
+
+int shopPage() { buildMenu(); return g_shopPage; }
+int statsPage() { buildMenu(); return rework::g_statsPage; }
+bool ratingHudOn() { return rework::ratingHudOnImpl(); }
+void fullUpgrade() { fullUpgradeImpl(); }
+void drawRatingHud(bool tachometer) { rework::drawRatingHudImpl(tachometer); }
 
 // ---- shared ---------------------------------------------------------------------------------------------------------
 namespace {namespace rework {int paintRawPage(){return g_groupPage;}void pickRawPaint(){g_group=3;}}}
@@ -1282,13 +1332,14 @@ void fit(const Vehicle& v, uint32_t slot, uint32_t item, bool anyPart) {
     const int64_t cur = readSlot(v, slot);
     if (cur == int64_t(item)) return;
     rememberStock(v, slot, cur);
-    bool added = false;
+    bool added = false, callOk = false;
     const char* how = "removed";
     if (apiParts()) {
         // 0.14.2 (#363): ViceHook's add replaces the part in its slot and takes the ones the fit native refuses, so
         // nothing is taken off first (a part that didn't go on left the slot empty) and nothing piles up.
         if (item) {
             added = api().add(v, item) != FALSE;
+            callOk = added; if(item) noteAccepted(v, item);
             how = added ? "ViceHook's add" : "fit native";
             if (!added) nativeFit(v, item);
         } else if (cur > 0 && !api().remove(v, uint32_t(cur))) {
@@ -1300,6 +1351,7 @@ void fit(const Vehicle& v, uint32_t slot, uint32_t item, bool anyPart) {
         if (item) {
             if (anyPart) added = gameAdd(v, item);
             if (!added) nativeFit(v, item);
+            callOk = added; if(item) noteAccepted(v, item);
             how = added ? "the game's add" : "fit native";
         }
     }
@@ -1310,7 +1362,7 @@ void fit(const Vehicle& v, uint32_t slot, uint32_t item, bool anyPart) {
         if (g_pending[i].v == v && g_pending[i].slot == slot && !g_pending[i].batch) g_pending.erase(g_pending.begin() + long(i));
         else ++i;
     }
-    g_pending.push_back({v, slot, item, util::now() + 0.4, added || !item, g_openBatch});
+    g_pending.push_back({v, slot, item, util::now() + 0.4, added || !item, g_openBatch, callOk || !item});
     for (Batch& b : g_batches) if (b.id == g_openBatch) ++b.total;
     if (g_cur.v == v && g_cur.slot == slot) g_cur.at = 0;  // the page reads it again
 }
@@ -1340,9 +1392,23 @@ int buildMenu() {
     ui::get(g_slotPage).rebuild = buildSlot;
     ui::get(g_moreParts).rebuild = buildMoreParts;
     ui::get(g_everyPart).rebuild = buildEveryPart;
+    g_forcePage = ui::create("跨槽位强制装配", "vehicle_shop"); ui::get(g_forcePage).rebuild = buildForce; ui::get(g_forcePage).remember = false;
+    g_shopPage = ui::create("进入真实改装店", "vehicle_shop"); ui::get(g_shopPage).rebuild = buildShop; ui::get(g_shopPage).remember = false;
+    g_perfHub = ui::create("性能", "vehicle_shop"); ui::get(g_perfHub).rebuild = buildPerformanceHub;
+    g_wheelsHub = ui::create("车轮与轮胎", "vehicle_shop"); ui::get(g_wheelsHub).rebuild = buildWheelsHub;
+    g_appearanceHub = ui::create("外观", "vehicle_shop"); ui::get(g_appearanceHub).rebuild = buildAppearanceHub;
+    g_paintHub = ui::create("涂装与内饰", "vehicle_shop"); ui::get(g_paintHub).rebuild = buildPaintInteriorHub;
+    g_presetHub = ui::create("预设与赛事", "vehicle_shop"); ui::get(g_presetHub).rebuild = buildPresetHub;
+    g_otherHub = ui::create("其他", "vehicle_shop"); ui::get(g_otherHub).rebuild = buildOtherHub;
+    for(int id:{g_perfHub,g_wheelsHub,g_appearanceHub,g_paintHub,g_presetHub,g_otherHub}) ui::get(id).remember=false;
     ui::get(g_wheels).rebuild = buildWheels;
     smartui::createPages();
     rework::createPages();
+    if (rework::g_statsPage < 0) {
+        rework::g_statsPage = ui::create("车辆评分", "vehicle_shop");
+        ui::get(rework::g_statsPage).rebuild = rework::buildStats;
+        ui::get(rework::g_statsPage).remember = false;
+    }
     return g_root;
 }
 
@@ -1361,13 +1427,14 @@ void tick(double now) {
     if(changed){s_lastReworkCar=vv;rework::clearColourCache();}
     static bool waiting=false;
     rework::sparkTick(now);
+    shopTick(now);
     smartsuite::tickExtra();
     smartsuite::verifyTick(now);
     smartui::onVehicleChanged(vv);
     const bool pending=game::exists(vv)&&smartsuite::hasPending(vv);
     if((changed || (waiting&&!pending))&&ui::isOpen()){
         const auto page=ui::currentMenu();
-        if(page==smartui::coursePage||page==smartui::g_rec||page==smartui::g_presets||page==g_wheels||page==wheelAdvanced||page==rework::quickPage||page==g_slotPage || page==g_groupPage || page==rework::g_paintPage ||
+        if(page==smartui::coursePage||page==g_wheels||page==wheelAdvanced||page==rework::quickPage||page==g_slotPage || page==g_groupPage || page==rework::g_paintPage ||
            page==rework::g_paintCurrent || page==rework::g_stanceAxle || page==rework::g_paintColourPick ||
            page==rework::patternPage || page==rework::g_paintDecal || page==rework::g_paintPresets || page==rework::g_paintFinish || page==rework::g_stancePage || page==rework::g_paintCustom || page==rework::g_stanceRims)ui::refresh();
     }
@@ -1396,6 +1463,7 @@ void tick(double now) {
             continue;
         }
         const int64_t got = readSlot(p.v, p.slot);
+        // 成功证据只认槽位读数或 ViceHook 的整车部件列表；安装调用返回成功但零件尚未进列表时继续等。
         const bool took = p.item ? got == int64_t(p.item) || onCar(p.v, p.item) || kitInstalled(p.v,p.slot,p.item,got) : got == 0;
         // The native refused it: the game's add, once. Not with ViceHook's part calls (their add already ran), nor in
         // Random Look (that add puts the part on beside the one there: quick presses piled tires and lift kits up).

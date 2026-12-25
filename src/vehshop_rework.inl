@@ -188,18 +188,13 @@ struct StyleRecDef {
 };
 inline const std::vector<StyleRecDef>& styleRecs() {
     static const std::vector<StyleRecDef> k = {
+        {"britgreen", "英伦复古", "British retro", "britgreen", "factory", "classic", "复古/豪华"},
         {"blackknight", "黑武士", "Black knight", "blackknight", "factory", "sport", "街头/豪华"},
-        {"pearl", "珍珠白黑顶风", "Pearl white black roof", "pearl", "mildlow", "multispoke", "街头/豪华"},
-        {"midnight", "午夜湾岸", "Midnight bay", "midnight", "mildlow", "mesh", "跑车"},
-        {"cement", "水泥灰街车", "Cement grey street", "cement", "flush", "sport", "街头"},
-        {"britgreen", "英伦复古绿", "British racing green", "britgreen", "factory", "classic", "复古/豪华"},
-        {"seasalt", "海盐复古", "Sea salt retro", "seasalt", "factory", "classic", "复古"},
-        {"wine", "酒红行政", "Wine executive", "wine", "mildlow", "multispoke", "豪华"},
-        {"muscle", "美式宽后胎", "American wide rear", "muscle", "musclerear", "muscle", "肌肉车"},
-        {"jdm", "日系展示低趴", "JDM show low", "jdm", "jdm", "mesh", "跑车/街头"},
-        {"trackred", "赛道红", "Track red", "trackred", "touge", "race", "竞技/跑车"},
+        {"jdm", "日系低趴", "JDM low stance", "jdm", "jdm", "mesh", "跑车/街头"},
+        {"muscle", "美式肌肉", "American muscle", "muscle", "musclerear", "muscle", "肌肉车"},
         {"rallyblue", "蓝白拉力", "Blue-white rally", "rallyblue", "rally", "sport", "拉力/越野"},
         {"desert", "沙漠穿越", "Desert expedition", "desert", "expedition", "off-road", "越野/SUV"},
+        {"pearl", "珍珠白复古", "Pearl white retro", "pearl", "mildlow", "multispoke", "复古/豪华"},
     };
     return k;
 }
@@ -720,7 +715,7 @@ void buildStance(ui::Menu& m) {
         m.action("解除悬挂/几何锁", "只解除你明确设置的悬挂锁；不影响其他锁定项。", [] { unlockSuspensionForPage(); ui::refresh(); });
     }
     m.link("推荐姿态",g_stancePresets,"日常轻低、宽体、拉力和越野等十种姿态。");
-    m.link("整车风格",smartui::g_style,"按风格调整车高、车轮、胎质和配色。");
+    m.link("经典风格预设",g_stylePage,"复古老爷车、日系低趴、低姿态、黑武士等经典搭配。");
     if(!g_locks.suspension)sliders(m,false,true);
     m.link("逐档预览与前后分调", g_stanceAxle, "前轴与后轴分别选择车高、轮距、胎宽、倾角与偏距；只取本车真实可用档位。");
 }
@@ -811,14 +806,15 @@ void buildStanceRims(ui::Menu& m) {
     for(auto entry:rows){
         auto id=entry.second;int rank=entry.first;
         if(currentRim==id)rank=0;
-        if(rank>=2){
-            m.info(partName(id),rank==2?"未确认本车型适配情况，不自动试装。":"此款式不适配当前车型，已跳过。",
-                  [rank]{return rank==2?"未确认":"不适配";});continue;
+        if(rank==3){
+            m.info(partName(id),"此款式不适配当前车型，已跳过。",[]{return "不适配";});continue;
         }
+        // 未确认(rank==2)也允许试装：试装走 live::pick 可立即还原；确认后若游戏拒绝会恢复原件。
         auto key="rim"+std::to_string(id);
-        m.action(partName(id),"左右或上下试装，A 确认，再按 A 还原。B 放弃试装。",live::pick(v,key,"轮毂款式",[id]{
+        std::string desc=rank==2?"未确认本车型适配；仍可左右或上下试装，A 确认，再按 A 还原，B 放弃并恢复原件。":"左右或上下试装，A 确认，再按 A 还原。B 放弃试装。";
+        m.action(partName(id),desc,live::pick(v,key,"轮毂款式",[id]{
             return live::List{{kRims,id,false,"轮毂造型"}};
-        })).val([rank,key]{return live::trial.key==key?"试装中":rank==0?"已安装":"可用";});
+        })).val([rank,key]{return live::trial.key==key?"试装中":rank==0?"已安装":rank==2?"未确认·可试装":"可用";});
     }
 }
 // ---- recommendations & whole style page ----
@@ -880,28 +876,26 @@ void styleRow(ui::Menu& m,const StyleRecDef& sd){
     }).swatch([pd]{return pd&&styleMode!=2&&styleMode!=4?Rgb{pd->pr,pd->pg,pd->pb}.swatch():0u;});
 }
 void buildStylePage(ui::Menu& m){
-    m.title="本车推荐与整车风格";if(!game::exists(game::vehicle()))return;car(false);
+    m.title="经典风格预设";if(!game::exists(game::vehicle()))return;car(false);
     modeRow(m);m.link("全部搭配",g_styleAll,"按风格查看全部搭配，按 A 看实际清单。");
+    // styleRecs 现有 7 项：0 英伦复古 1 黑武士 2 日系低趴 3 美式肌肉 4 蓝白拉力 5 沙漠穿越 6 珍珠白复古
+    const int n=int(styleRecs().size());
     auto cls=vehsmart::carClassOf(categoryOf());using C=vehsmart::CarClass;
-    std::vector<int> order={0,1,3};
-    if(cls==C::SportsClassic)order={4,5,6};
-    else if(cls==C::Sports||cls==C::Super)order={2,8,9};
-    else if(cls==C::Muscle)order={7,0,3};
-    else if(cls==C::SuvPickup||cls==C::Offroad)order={11,10,4};
-    else m.info("通用搭配","按本车支持的部件筛选，具体变化请看预览。");
-    for(int i:order)styleRow(m,styleRecs().at(i));
+    std::vector<int> order={0,2,6};
+    if(cls==C::Muscle)order={3,1,0};
+    else if(cls==C::SuvPickup||cls==C::Offroad)order={4,5,1};
+    else if(cls==C::Sports||cls==C::Super)order={2,1,6};
+    for(int i:order)if(i>=0&&i<n)styleRow(m,styleRecs()[size_t(i)]);
 }
 void buildStyleAll(ui::Menu& m){
     m.title="全部搭配";modeRow(m);
-    int i=0;for(auto& d:styleRecs()){
-        if(i==0||i==4||i==7||i==10)m.info(i==0?"街头":i==4?"复古与豪华":i==7?"运动与竞技":"拉力与越野","按 A 查看本车能实现的搭配。");
-        styleRow(m,d);++i;
-    }
+    m.info("经典风格","复古、日系、低姿态、肌肉、拉力、越野等常驻搭配；按 A 查看本车实际能实现的清单。");
+    for(auto& d:styleRecs())styleRow(m,d);
 }
 void buildRandom(ui::Menu& m){
     m.title="随机改装";
     m.action("随机配色","更换主副色，不动贴花、姿态和动力。",[]{reroll(1);});
-    m.action("随机姿态","随机车高、轮距、胎宽等。可能影响操控，保留轮胎抓地配置、轮毂与车漆。",[]{reroll(2);});
+    m.action("随机姿态","随机车高、轮距、胎宽等。可能影响操控，保留轮胎、轮毂与车漆。",[]{reroll(2);});
     m.list("姿态幅度",&randomMode,{"轻微","街道","展示","越野"},"影响随机姿态。展示容易蹭底，越野侧重升高。",[]{});
     m.action("随机轮毂","仅更换本车可用轮毂造型。",[]{reroll(3);});
     m.action("随机整车风格","搭配车漆、轮毂与姿态。下方三项只影响随机整车。",[]{reroll(4);});
@@ -933,8 +927,8 @@ void createPages() {
     g_stancePresets = ui::create("Stance presets", "vehicle_shop");
     g_stanceAxle = ui::create("Front & rear", "vehicle_shop");
     g_stanceRims = ui::create("Rim styles", "vehicle_shop");
-    g_stylePage = ui::create("Recommendations & styles", "vehicle_shop");
-    g_styleAll = ui::create("All styles", "vehicle_shop");
+    g_stylePage = ui::create("经典风格预设", "vehicle_shop");
+    g_styleAll = ui::create("全部搭配", "vehicle_shop");
     g_randomPage = ui::create("Random tuning", "vehicle_shop");
     ui::get(g_paintPage).rebuild = buildPaint;
     ui::get(g_paintPresets).rebuild = buildPaintPresets;

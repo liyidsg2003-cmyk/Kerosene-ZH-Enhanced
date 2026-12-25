@@ -481,6 +481,7 @@ struct VerifyJob {
     double at = 0;
     int64_t model=0;
     bool rollbackTried = false;
+    int waits = 0;
     bool isUndo = false;      // true when this job verifies an undo restore (its success clears g_undo)
     bool active = false;
 };
@@ -520,7 +521,7 @@ int checkVerify(VerifyJob& j, double now) {
                 g_undo.slots.erase(e.slot);g_undo.appliedTo.erase(e.slot);
             }
         }
-        rb[e.slot]=(expanded||got==int64_t(e.item)||(e.item&&onCar(j.v,e.item)))?int64_t(e.item):got;
+        rb[e.slot]=(expanded||got==int64_t(e.item)||(e.item&&onCar(j.v,e.item))||(e.item&&got==0&&onCar(j.v,e.item)))?int64_t(e.item):got;
     }
     std::vector<vehsmart::Expect> ex;
     for (const Expected& e : j.expect) ex.push_back({e.slot, e.item, e.before});
@@ -541,6 +542,25 @@ int checkVerify(VerifyJob& j, double now) {
         for(const auto& e:failed)missing+=(missing.empty()?"":"、")+slotName(e.slot);
         util::notify("未能恢复：%s。可重试撤销。",missing.c_str());
         j.active=false;return -1;
+    }
+    // 跨槽位/强制件槽位读数可能为 0，但整车部件列表包含它；整车列表确认在位即判成功，不触发自动恢复。
+    forgetNowParts();
+    bool allOnCar=true;
+    for(const auto& e:j.expect){
+        if(!e.item||!onCar(j.v,e.item)){allOnCar=false;break;}
+    }
+    if(allOnCar){
+        j.active=false;
+        util::notify("%s","整车部件列表已确认安装（槽位读数可能为 0），不触发恢复。");
+        return 1;
+    }
+    // 安装调用已接受但整车列表尚未刷新：等待，不立即恢复；只有调用被拒且列表也没有时才恢复。
+    bool everyAccepted=true;
+    for(const auto& e:j.expect){ if(!e.item||!installAccepted(j.v,e.item)){everyAccepted=false;break;} }
+    if(everyAccepted){
+        if(j.waits<8){ ++j.waits; j.at=now+0.4; return 0; }
+        // 游戏已接受安装但扩展列表暂时未刷新：按5 的要求保留，不回滚。
+        j.active=false; return 1;
     }
     j.rollbackTried=true;
     j.what="自动恢复原配置";
@@ -787,11 +807,9 @@ struct StyleDef { const char* zh; const char* en; int kind; };
 // kind: 0 stock-refined, 1 mild-low, 2 extreme-low, 3 wide, 4 jdm, 5 bosozoku, 6 german, 7 american-retro, 8 muscle,
 //       9 black-knight, 10 luxury-business, 11 high-stance, 12 offroad-expedition, 13 rally, 14 track
 const StyleDef kStyles[] = {
-    {"原厂精致", "Factory refined", 0}, {"轻度低趴", "Mild low", 1}, {"极限低趴", "Extreme low", 2},
-    {"宽体姿态", "Wide body", 3}, {"日系 JDM", "JDM", 4}, {"日系暴走", "Bosozoku", 5},
-    {"德系性能", "German performance", 6}, {"美式复古", "American retro", 7}, {"美式肌肉", "American muscle", 8},
-    {"黑武士", "Black knight", 9}, {"豪华商务", "Luxury business", 10}, {"高姿态", "High stance", 11},
-    {"越野探险", "Off-road expedition", 12}, {"拉力风格", "Rally style", 13}, {"赛道竞技", "Track competition", 14},
+    {"轻度低趴", "Mild low", 1}, {"极限低趴", "Extreme low", 2}, {"日系 JDM", "JDM", 4},
+    {"复古老爷车", "American retro", 7}, {"美式肌肉", "American muscle", 8}, {"黑武士", "Black knight", 9},
+    {"豪华商务", "Luxury business", 10}, {"越野探险", "Off-road expedition", 12}, {"英伦复古", "British retro", 13},
 };
 
 std::vector<Change> buildStance(const Vehicle& v, bool fullStyle, const StyleDef& s,
@@ -953,6 +971,7 @@ bool saveCurrentPlan(const Vehicle& v, const std::vector<Change>& list, const st
 std::vector<Change> compatible(const Vehicle& v, const Plan& p) {
     std::vector<Change> out;
     for (const Change& ch : p.changes) {
+        if (ch.slot == kGrip) continue;  // old plans may still hold a Tire Grip recipe; presets no longer use it
         if (!ch.item || !listedFor(v, ch.slot, ch.item)) continue;
         if (!fitsModel(v, ch.item)) continue;
         out.push_back(ch);

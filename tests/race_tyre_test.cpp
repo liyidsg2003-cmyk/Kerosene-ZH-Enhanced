@@ -7,7 +7,7 @@
 using namespace std;
 using Vehicle=int;
 namespace smart{vshop_compare::Table t;auto dataOf(uint32_t i){return t.find(i);}}
-constexpr uint32_t kTires=0x90C4FF07,kGrip=0x40665BB5,kSusp=0xE6DE018F,kRideFront=0x5DABD1FE,kRideRear=0xD2BA6A19,kEngine=1,kBrakes=2,kTrans=3;
+constexpr uint32_t kTires=0x90C4FF07,kTiresRear=0x113E14BB,kGrip=0x40665BB5,kSusp=0xE6DE018F,kRideFront=0x5DABD1FE,kRideRear=0xD2BA6A19,kEngine=1,kBrakes=2,kTrans=3;
 struct Change{uint32_t slot,item;bool anyPart;string why;};
 vehsmart::Locks g_locks;
 map<uint32_t,vector<uint32_t>> pool;
@@ -36,10 +36,10 @@ for(auto c:courses){
  cat=c.group<3?"Sports":"Motorcycles & Bicycles";
  model={grip[c.tyre]};
  for(bool full:{true,false}){
-  vector<Change> list;addTyre(1,c.tyre,c.alt,full,list,notes);assert(list.size()==1);
+  vector<Change> list;addTyre(1,c.tyre,c.alt,full,list,notes);
+  assert(list.size()==1);
   auto x=list.front();auto d=smart::dataOf(x.item);
-  if(x.slot==kTires){assert(full);++whole;assert(vshop_compare::resolveGripChild(*d,smart::t)->gripId==c.tyre);}
-  else assert(d->gripId==c.tyre);
+  assert(x.slot==kTires);++whole;assert(vshop_compare::resolveGripChild(*d,smart::t)->gripId==c.tyre);
   ++n;
  }
 }
@@ -52,7 +52,7 @@ for(float h:{.15f,-.03f,.15f,-.09f,.06f}){
  assert(abs(smart::dataOf(x.item)->height-h)<.0001);installed[x.slot]=x.item;
 }
 pool[kSusp].clear();vector<Change> list;targetHeight(1,.15f,list,notes);assert(list.size()==2);
-pool[kTires].clear();list.clear();addTyre(1,1,4,true,list,notes);assert(list.size()==1&&list[0].slot==kGrip);
+pool[kTires].clear();list.clear();addTyre(1,1,4,true,list,notes);assert(list.empty());list.clear();addTyre(1,1,4,false,list,notes);assert(list.empty());
 g_locks.grip=true;list.clear();addTyre(1,1,4,true,list,notes);assert(list.empty());
 cout<<"PASS "<<n<<" course/tyre plans; "<<whole<<" full kits; repeated height, split, fallback, locks"<<endl;
 }

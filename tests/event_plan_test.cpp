@@ -7,7 +7,7 @@
 using namespace std;
 using Vehicle=int;
 namespace smart{vshop_compare::Table t;auto dataOf(uint32_t i){return t.find(i);}}
-constexpr uint32_t kTires=0x90C4FF07,kGrip=0x40665BB5,kSusp=0xE6DE018F,kRideFront=0x5DABD1FE,kRideRear=0xD2BA6A19,kEngine=0x1324C9DA,kBrakes=0x3A25339A,kTrans=0x03BC4FB4,kTune=0xFB1F80FF,kSteer=0x4C41A65E;
+constexpr uint32_t kTires=0x90C4FF07,kTiresRear=0x113E14BB,kGrip=0x40665BB5,kSusp=0xE6DE018F,kRideFront=0x5DABD1FE,kRideRear=0xD2BA6A19,kEngine=0x1324C9DA,kBrakes=0x3A25339A,kTrans=0x03BC4FB4,kTune=0xFB1F80FF,kSteer=0x4C41A65E;
 struct Change{uint32_t slot,item;bool anyPart;string why;};
 vehsmart::Locks g_locks;
 map<uint32_t,vector<uint32_t>> pool;
