@@ -239,10 +239,22 @@ void syncRewards(int who, Skill skill, int from, int to) {
 }
 bool replaceBytes(uintptr_t field, const void *before, const void *after, size_t size) {
 #if defined(_WIN32)
-    unsigned char current[16];
+    // The record write (repair) is larger than any single field: compare-and-replace in chunks that fit a
+    // stack buffer. The first mismatch leaves the rest untouched.
+    unsigned char current[64];
+    if (!size) return true;
+    if (size > sizeof(current)) {
+        const auto *b = static_cast<const unsigned char *>(before);
+        const auto *a = static_cast<const unsigned char *>(after);
+        for (size_t off = 0; off < size; off += sizeof(current)) {
+            const size_t n = std::min(size - off, sizeof(current));
+            if (!replaceBytes(field + off, b + off, a + off, n)) return false;
+        }
+        return true;
+    }
     SIZE_T n = 0;
     auto *dest = reinterpret_cast<void *>(field);
-    return size <= sizeof(current) && ReadProcessMemory(GetCurrentProcess(), dest, current, size, &n) && n == size &&
+    return ReadProcessMemory(GetCurrentProcess(), dest, current, size, &n) && n == size &&
            !std::memcmp(before, current, size) && WriteProcessMemory(GetCurrentProcess(), dest, after, size, &n) && n == size;
 #else
     if (!testArena.contains(field, size) || std::memcmp(reinterpret_cast<void *>(field), before, size))
