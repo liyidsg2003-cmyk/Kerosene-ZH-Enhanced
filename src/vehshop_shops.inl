@@ -217,7 +217,7 @@ void ensureScriptWatch() {
                   nativeExists(0xA6F162820AC173A1ull) ? 1 : 0);
     }
     if (!g_watchRegistered.load(std::memory_order_relaxed)) {
-        const auto watch = vhx::ready(vhx::Feature::PhoneChoices) && vhx::calls().nativeWatch ? vhx::calls().nativeWatch : nullptr;
+        const auto watch = vhx::calls().nativeWatch;  // 只要动态查到函数指针就用，不绑定电话特性组（nativeWatch 在 PhoneScreens 组）
         const bool ok = watch && watch(0x5ACCC56D14E3983Cull, onStartScript) != FALSE;
         // Only mark registered on success: a failed first attempt (script fiber not ready) retries next tick.
         if (ok) g_watchRegistered.store(true, std::memory_order_relaxed);
@@ -232,7 +232,7 @@ void ensureScriptWatch() {
         ++s_attempts;
         // _EVENTS_UI_NOTIFY_FIELD_CHANGED_BY_HASH(int objectHash, fieldPtr): args[0] is the DataModel object hash.
         // (The sibling 0x635B9DBEC306DF1D takes only a field pointer, so watching it could not match an object hash.)
-        const auto watch = vhx::ready(vhx::Feature::PhoneChoices) && vhx::calls().nativeWatch ? vhx::calls().nativeWatch : nullptr;
+        const auto watch = vhx::calls().nativeWatch;  // 只要动态查到函数指针就用，不绑定电话特性组（nativeWatch 在 PhoneScreens 组）
         const bool ok = watch && watch(0x329EE9EE5730DA8Cull, onNotifyField) != FALSE;
         if (ok) {
             g_notifyWatchTried.store(true, std::memory_order_relaxed);
@@ -246,7 +246,7 @@ void ensureScriptWatch() {
     if (!g_dbRegTried.load(std::memory_order_relaxed)) {
         static int s_attempts = 0;
         ++s_attempts;
-        const auto watch = vhx::ready(vhx::Feature::PhoneChoices) && vhx::calls().nativeWatch ? vhx::calls().nativeWatch : nullptr;
+        const auto watch = vhx::calls().nativeWatch;  // 只要动态查到函数指针就用，不绑定电话特性组（nativeWatch 在 PhoneScreens 组）
         const bool ok = watch && watch(0xA6F162820AC173A1ull, onDbNativeRegister) != FALSE;
         if (ok) {
             g_dbRegTried.store(true, std::memory_order_relaxed);
