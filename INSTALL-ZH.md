@@ -11,6 +11,7 @@ Vodka 和 Darner 共用一个 ZIP。解压到临时目录，把 **`Kerosene.asi`
 | 当前环境 | 必需前置 | 两项一起放到 | 默认菜单键 |
 | --- | --- | --- | --- |
 | Vodka 已装 VISE | VISE 的 ViceHook 兼容支持，开启叠加层 | `vodka.exe` 同级的 `plugins\` | F4 |
+| Vodka + 独立 ViceHook 0.33 | ViceHook 0.33.0 | `vodka.exe` 同级的 `mods\`（ViceHook.dll、Kerosene.asi、Kerosene\ 并排） | F4 |
 | Vodka 独立 ViceHook | 根目录加载器和 `mods\ViceHook.dll` | `vodka.exe` 同级的 `mods\` | F4 |
 | Darner | `ViceHook.dll` 放在 mods 内，启用模组 | `%LOCALAPPDATA%\darner\mods\` | F6 |
 
@@ -25,6 +26,10 @@ Vodka 和 Darner 共用一个 ZIP。解压到临时目录，把 **`Kerosene.asi`
 ## 随包 SDK 与 ViceHook 版本
 
 本版随包 SDK 为 ViceHook 0.33.0；需要新功能（KERO Radio、Handling Tuner、车牌、截图等）时请配官方 ViceHook 0.33.0。仅有老版/VISE 兼容桥时，新功能会显示不可用，其余功能照常。
+
+### Vodka 已装 VISE 且另放了 mods\ViceHook.dll
+
+VISE 会因外部 ViceHook 停用自己的兼容桥，`plugins\` 下的 Kerosene 会加载失败（`required ViceHook compatibility bridge is unavailable`）。把 `Kerosene.asi` 和 `Kerosene\` 移到 `mods\`，与 `ViceHook.dll` 并排，由 ViceHook 0.33.0 加载即可；`VISE` 其余插件不受影响。
 
 ### Vodka 已装 VISE
 

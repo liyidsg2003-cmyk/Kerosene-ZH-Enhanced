@@ -19,8 +19,11 @@ Vodka 和 Darner 共用一个 ZIP。解压到临时目录，把 **`Kerosene.asi`
 | 当前环境 | 必需前置 | 两项一起放到 | 默认菜单键 |
 | --- | --- | --- | --- |
 | Vodka 已装 VISE | VISE 的 ViceHook 兼容支持，开启叠加层 | `vodka.exe` 同级的 `plugins\` | F4 |
+| Vodka + 独立 ViceHook 0.33（装了 `mods\ViceHook.dll`） | ViceHook 0.33.0（随上游包） | `vodka.exe` 同级的 `mods\`（`ViceHook.dll`、`Kerosene.asi`、`Kerosene\` 并排） | F4 |
 | Vodka 独立 ViceHook | 根目录加载器和 `mods\ViceHook.dll` | `vodka.exe` 同级的 `mods\` | F4 |
 | Darner | `ViceHook.dll` 放在 mods 内，启用模组 | `%LOCALAPPDATA%\darner\mods\` | F6 |
+
+Vodka 同时装了 VISE 与 `mods\ViceHook.dll` 时，VISE 会检测到外部 ViceHook 并停用自己的兼容桥，此时放在 VISE `plugins\` 的 Kerosene 无法加载；请把 `Kerosene.asi` 与 `Kerosene\` 放到 `mods\`，由 ViceHook 0.33.0 加载（需要 0.33.0 的 KERO Radio 等新功能也走这条）。
 
 手柄均可按 **RB + 方向左**。已有自定义键位时以个人设置为准。全新安装默认简体中文。
 
