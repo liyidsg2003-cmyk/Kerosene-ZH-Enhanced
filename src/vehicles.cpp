@@ -1224,8 +1224,9 @@ void reset() {
     siren::trafficOff();
 }
 
-int g_vehiclePage = -1;
+int g_vehiclePage = -1, g_performancePage = -1;
 int vehiclePage() { return g_vehiclePage; }
+int performancePage() { return g_performancePage; }
 bool vehiclePageOn() { return ui::isOpen() && ui::currentMenu() == g_vehiclePage; }
 
 int buildOptions() {
@@ -1243,7 +1244,7 @@ int buildOptions() {
     g_vehiclePage = id;
     const int saved = vsaved::buildMenu();
     const int autoDrive = vautodrive::buildMenu();
-    const int perfM = ui::create("Performance", "vehicle_performance");
+    const int perfM = g_performancePage = ui::create("Performance", "vehicle_performance");
     const int jumpM = ui::create("Vehicle Jump", "vehicle_jump");
     const int protM = ui::create("Protection & Repair", "vehicle_protection");
     const int fuelM = ui::create("Fuel & Keys", "vehicle_fuel");

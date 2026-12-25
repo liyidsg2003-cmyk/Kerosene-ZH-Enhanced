@@ -1170,6 +1170,10 @@ void buildPerformanceHub(ui::Menu& m) {
     m.link("综合操控调校", g_groupPage, "综合操控调校、悬挂与转向。", [] { g_group = 0; });
     m.link("车辆评分", rework::g_statsPage, "五项原生指标与公路/越野 1000 分评级。");
     m.link("动力限制与锁定", smartui::g_smart, "查看当前配置，设置动力/悬挂锁定。");
+    if (vehicles::performancePage() >= 0)
+        m.link("操控调校 · 表面抓地 · 动力", vehicles::performancePage(),
+               "官方 0.15 的性能页：Handling Tuner（每车保存的重量/抓地/刹车/转向/手刹/齿比与预设）、"
+               "Surface Grip（柏油/泥地/草地抓地）、引擎动力、极速、刹车、Max Performance、加速、急停。");
 }
 void buildWheelsHub(ui::Menu& m) {
     m.title = "车轮与轮胎";
