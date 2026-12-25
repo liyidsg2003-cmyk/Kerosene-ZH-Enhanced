@@ -36,6 +36,7 @@
 //     and Random Look and Full Upgrade wait while the last one's parts are still being checked;
 //   - part names without the game's text markup ("00~case_lower~s~case_end~ Classic Six Rims" -> "00s Classic Six Rims").
 #include "kerosene.h"
+#include "vhx.h"
 #include "vehshop_stock.h"
 #include "drivetrain.h"
 #include "drivetrain_stability.h"
@@ -374,10 +375,11 @@ const Car& car(bool fresh) {
     }
     return g_car;
 }
+// Outside the functions that return it: as a static in one, the compiler makes one of two versions of the code by chance.
+const std::vector<uint32_t> kNoParts;
 const std::vector<uint32_t>& listed(uint32_t slot) {
-    static const std::vector<uint32_t> none;
     const auto it = g_car.parts.find(slot);
-    return it == g_car.parts.end() ? none : it->second;
+    return it == g_car.parts.end() ? kNoParts : it->second;
 }
 bool hasSlot(uint32_t slot) { return std::find(g_car.slots.begin(), g_car.slots.end(), slot) != g_car.slots.end(); }
 
@@ -386,7 +388,6 @@ bool hasSlot(uint32_t slot) { return std::find(g_car.slots.begin(), g_car.slots.
 uint64_t g_mpModel = 0;
 std::map<uint32_t, std::vector<uint32_t>> g_modelParts;
 const std::vector<uint32_t>& modelParts(uint32_t slot) {
-    static const std::vector<uint32_t> none;
     if (g_mpModel != g_car.model) {
         g_mpModel = g_car.model;
         g_modelParts.clear();
@@ -408,7 +409,7 @@ const std::vector<uint32_t>& modelParts(uint32_t slot) {
         }
     }
     const auto it = g_modelParts.find(slot);
-    return it == g_modelParts.end() ? none : it->second;
+    return it == g_modelParts.end() ? kNoParts : it->second;
 }
 
 // Every Part in the Game: the catalog by slot. The slot each item's meta names is used when the game's own slot native
@@ -611,6 +612,8 @@ void backToStock() {
                   p.on.size(), s->touched.size(), s->parts.size());
         for (uint32_t id : p.off) util::log("mod shop: Back to Stock: off %s (%08X)", partName(id).c_str(), id);
         for (uint32_t id : p.on) util::log("mod shop: Back to Stock: on %s (%08X)", partName(id).c_str(), id);
+        for (uint32_t id : p.dropped)  // 0.15.0 (#363)
+            util::log("mod shop: Back to Stock: the game had taken off %s (%08X), slot %08X", partName(id).c_str(), id, partSlot(id));
         forgetNowParts();
         if (g_cur.v == v) g_cur.at = 0;
         if (!changed && p.off.empty() && p.on.empty()) return util::notify("Already on its own parts");
@@ -850,11 +853,14 @@ void buildSlot(ui::Menu& m) {
     const std::vector<uint32_t>& parts = listed(g_slot);
     if(g_slot==0x805D8F10u||g_slot==0x46268FEEu){rework::liveryRows(m,c.v,g_slot);return;}
     if(smart::zh() && rework::isPaint(g_slot) && !parts.empty()){rework::colourRows(m,c.v,g_slot);return;}
+    // 0.15.0 (#395 nuubcake11): no Remove on Rims and Wheels (nor a Stock row that is one): a car whose wheels were taken
+    // off there stayed without them, and the same wheel put back in its slot didn't bring them back.
+    const bool wheelSlot = g_slot == kWheelsSlot || g_slot == kRimsSlot;
     if (Stock* s = stockOf(c.v, false))
         if (s->items.count(g_slot)) {
             const uint32_t own = s->items[g_slot];
             const uint32_t ownId = own;
-            m.action(util::fmt(i18n::tr("Stock: %s").c_str(), itemName(own).c_str()), "What this vehicle had in this slot before "
+            if (own || !wheelSlot) m.action(util::fmt(i18n::tr("Stock: %s").c_str(), itemName(own).c_str()), "What this vehicle had in this slot before "
                      "Kerosene changed it.", [own] {
                 const Vehicle v = needCar();
                 if (v.valid()) fit(v, g_slot, own, true);
@@ -870,7 +876,7 @@ void buildSlot(ui::Menu& m) {
                 return std::string("Stock part: ") + partName(ownId);
             });
         }
-    m.action("Remove", "Takes the part in this slot off. Some slots (body, rims) need a part, so the game may put "
+    if (!wheelSlot) m.action("Remove", "Takes the part in this slot off. Some slots (body, rims) need a part, so the game may put "
              "one back.", [] {
          const Vehicle v = needCar();
          if (v.valid()) manualFit(v, g_slot, 0, false);
@@ -1285,11 +1291,11 @@ std::vector<std::pair<uint32_t, std::string>> findParts(const std::string& text,
     return out;
 }
 
+const std::vector<Kit> kNoKits;
 const std::vector<Kit>& kitsOf(const std::string& model) {
-    static const std::vector<Kit> none;
     load();
     const auto it = g_kits.find(util::lower(model));
-    return it == g_kits.end() ? none : it->second;
+    return it == g_kits.end() ? kNoKits : it->second;
 }
 
 std::vector<uint32_t> knownSlots() {
