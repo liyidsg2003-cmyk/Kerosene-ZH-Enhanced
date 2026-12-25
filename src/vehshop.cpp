@@ -1168,7 +1168,7 @@ void buildPerformanceHub(ui::Menu& m) {
     m.action("全车升级 · 保留车高", "把本车兼容的性能件升到最高，保留车高，可恢复原车。", [] { fullUpgradeImpl(); });
     m.link("动力与制动单件", g_groupPage, "发动机、变速箱、制动、增压、进排气等性能件。", [] { g_group = 0; });
     m.link("综合操控调校", g_groupPage, "综合操控调校、悬挂与转向。", [] { g_group = 0; });
-    m.link("车辆评分", rework::g_statsPage, "五项原生指标与公路/越野 1000 分评级。");
+    m.link("车辆评分 / 性能面板", rework::g_statsPage, "五项原生指标与公路/越野 1000 分评级；在这里开关载具页的性能面板（评分浮窗）、避让速度表/转速表、简洁模式与原生扫描按键。");
     m.link("动力限制与锁定", smartui::g_smart, "查看当前配置，设置动力/悬挂锁定。");
     if (vehicles::performancePage() >= 0)
         m.link("操控调校 · 表面抓地 · 动力", vehicles::performancePage(),
