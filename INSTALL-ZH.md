@@ -4,6 +4,12 @@
 
 Windows x64 · GTA VI 故事模式 · 目标构建 Xbox Series 1.0.2.1。仅用于 Windows 宿主，不能直接安装到 Xbox 主机。
 
+## 真车评分 / WAiNK Scanner（可选）
+
+载具评分页与浮窗默认先显示原厂「基础」评分。打开游戏自己的车辆评级面板（按扫描键方向键上，或开引擎盖、进改装店）后，本修改器只读面板显示的数字，标成「当前」。打开载具（Vehicle）页时默认会自动发送一次扫描键（评分页可关）。
+
+想让扫描键在**车内**也能用，可另装 [WAiNK Scanner](https://github.com/Says24/WainkScanner/releases/tag/v1.1.0)（MIT）。把发布页的 `WainkScanner-v1.1.0.zip` 解压到加载目录：`WainkScanner.asi`、`ViceLuau.asi` 放进 `mods\`，`scripts\` 与 `scripts\lib\` 里的 `*.luau` 放进 `mods\scripts\`。检测到 WAiNK 后 Kerosene 自动改读它的事件，不再自己钩引擎函数；未装时用自带捕获。WAiNK 要求 VISE 0.9.7+ 或 ViceHook 0.17+ 的 VISE 宿主（Vodka 的 ViceHook 0.33.0 带 ABI 1.8 宿主）。
+
 ## 选对安装目录
 
 Vodka 和 Darner 共用一个 ZIP。解压到临时目录，把 **`Kerosene.asi` 和整个 `Kerosene/` 文件夹** 一起复制到下表对应的目录。只选一行，不要多套一层文件夹。

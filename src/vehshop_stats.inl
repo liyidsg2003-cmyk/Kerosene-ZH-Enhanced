@@ -15,6 +15,7 @@ bool g_ratingHud = true;      // on by default
 bool g_ratingAvoidSpeedo = true;   // move up above the Speedometer
 bool g_ratingAvoidTacho = true;    // move up above the Drivetrain tachometer
 bool g_ratingCompact = false;      // compact layout: overall/road/offroad only
+bool g_ratingAutoScan = true;      // opening the Vehicle page sends the game's scan key once
 bool g_ratingHudLoaded = false;
 std::wstring ratingIniPath() { return util::dataDir() + L"settings.ini"; }
 void saveRatingHud() {
@@ -23,6 +24,7 @@ void saveRatingHud() {
     ini.seti("vrating_avoid_speedo", g_ratingAvoidSpeedo);
     ini.seti("vrating_avoid_tacho", g_ratingAvoidTacho);
     ini.seti("vrating_compact", g_ratingCompact);
+    ini.seti("vrating_autoscan", g_ratingAutoScan);
     ini.save(ratingIniPath(), nullptr);
 }
 void loadRatingHud() {
@@ -34,6 +36,7 @@ void loadRatingHud() {
         g_ratingAvoidSpeedo = ini.geti("vrating_avoid_speedo", g_ratingAvoidSpeedo) != 0;
         g_ratingAvoidTacho = ini.geti("vrating_avoid_tacho", g_ratingAvoidTacho) != 0;
         g_ratingCompact = ini.geti("vrating_compact", g_ratingCompact) != 0;
+        g_ratingAutoScan = ini.geti("vrating_autoscan", g_ratingAutoScan) != 0;
     }
 }
 bool ratingHudOnImpl() { loadRatingHud(); return g_ratingHud; }
@@ -126,6 +129,70 @@ bool g_newCapture = false;
 bool g_hookOk = false;
 int g_hookAttempts = 0;
 
+// ---- WAiNK Scanner bridge (VISE plugin, optional) -------------------------------
+// WAiNK hooks the same two inner engine functions; a second hookInstall on them is refused and would
+// leave one of the two without data. So when WAiNK is loaded we do not hook them: its plugin emits
+// ws:panel:live_stats (road, offroad, five bars) on the ViceHook event bus and its in-car check is
+// armed by ws:incar:intent. Both are wired here. Without WAiNK our own hooks above are used.
+using WainkEventFn = void (*)(const char*, const char*, void*);
+using WainkSubscribeFn = int (*)(HMODULE, const char*, WainkEventFn, void*);
+using WainkEmitFn = BOOL (*)(const char*, const char*);
+WainkSubscribeFn g_evSub = nullptr;
+WainkEmitFn g_evEmit = nullptr;
+int g_evLive = 0, g_evReady = 0;
+bool g_eventsTried = false;
+bool g_wainkReady = false;
+int g_tickCount = 0;
+
+void onWainkLive(const char*, const char* text, void*) {
+    if (!text) return;
+    json::Value v;
+    if (!json::parse(text, &v)) return;
+    const auto& bars = v.list("bars");
+    if (bars.size() != 5) return;
+    Snapshot snap{};
+    for (int i = 0; i < 5; ++i) snap.bars[i] = static_cast<float>(bars[i].num);
+    snap.road = static_cast<int>(v.n("road", 0));
+    snap.offroad = static_cast<int>(v.n("offroad", 0));
+    if (snap.road <= 0 && snap.offroad <= 0) return;
+    snap.valid = true;
+    snap.tick = GetTickCount64();
+    AcquireSRWLockExclusive(&g_lock);
+    g_snap = snap;
+    g_newCapture = true;
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+void onWainkReady(const char*, const char* text, void*) {
+    if (g_wainkReady) return;
+    g_wainkReady = true;
+    std::string ver = "?";
+    json::Value v;
+    if (text && json::parse(text, &v)) ver = v.s("version", "?");
+    util::log("rating: WAiNK Scanner ready (v%s): live stats come from its events, own hooks stand down", ver.c_str());
+}
+
+void ensureEvents() {
+    if (g_eventsTried) return;
+    g_eventsTried = true;
+    HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
+    if (!vh) return;
+    g_evSub = reinterpret_cast<WainkSubscribeFn>(reinterpret_cast<void*>(GetProcAddress(vh, "eventSubscribe")));
+    g_evEmit = reinterpret_cast<WainkEmitFn>(reinterpret_cast<void*>(GetProcAddress(vh, "eventEmit")));
+    if (!g_evSub) return;
+    HMODULE self = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       reinterpret_cast<LPCWSTR>(&onWainkLive), &self);
+    g_evLive = g_evSub(self, "ws:panel:live_stats", &onWainkLive, nullptr);
+    g_evReady = g_evSub(self, "ws:core:ready", &onWainkReady, nullptr);
+    util::log("rating: WAiNK event channels: live=%s ready=%s", g_evLive ? "ok" : "unavailable", g_evReady ? "ok" : "unavailable");
+}
+
+void setWainkIntent(bool active) {
+    if (!g_evEmit || !GetModuleHandleW(L"WainkScanner.asi")) return;
+    g_evEmit("ws:incar:intent", active ? "{\"active\":true}" : "{\"active\":false}");
+}
+
 struct Session { int phase = 0; ULONGLONG startTick = 0; uint64_t rcAddr = 0; int32_t score[2] = {}; };
 thread_local Session t_sess{};
 thread_local uint64_t t_lastNotifyAddr = 0;
@@ -214,8 +281,15 @@ void detourNotifyField(uint64_t fieldAddr) {
     }
 }
 
+bool wainkLoaded() { return GetModuleHandleW(L"WainkScanner.asi") != nullptr; }
+
 void installHooks() {
     if (g_hookOk || g_hookAttempts >= 3) return;
+    if (wainkLoaded()) {  // WAiNK owns both addresses; its events feed us instead
+        g_hookAttempts = 3;
+        util::log("rating: WAiNK Scanner is loaded: using its ws:panel:live_stats events, own capture hooks stand down");
+        return;
+    }
     ++g_hookAttempts;
     if (getGameVersion() != KEROSENE_GAME_BUILD || !getGameBase()) {
         util::log("rating: capture hooks not installed: not the 1.0.2.1 game build");
@@ -246,6 +320,7 @@ void installHooks() {
 }  // namespace livecap
 
 void ratingCaptureTick() {
+    livecap::ensureEvents();
     livecap::installHooks();
     static bool s_logged = false;
     bool fresh = false;
@@ -362,9 +437,21 @@ const vehratings::VehicleRating& currentRating(const Vehicle& v) {
 // 当前车评分由上面的 livecap 钩子读取。
 int g_scanPulseFrames = 0;
 
+bool g_scanIntentOn = false;
+
 void ratingScanPulseTick() {
-    if (g_scanPulseFrames <= 0) return;
+    // Auto: the first frame the Vehicle page is on screen, send the scan key once (switchable on the rating page).
+    static bool s_wasOnPage = false;
+    const bool onPage = vehicles::vehiclePageOn();
+    if (onPage && !s_wasOnPage && g_ratingAutoScan && game::exists(game::vehicle()) && g_scanPulseFrames <= 0)
+        g_scanPulseFrames = 24;
+    s_wasOnPage = onPage;
+    if (g_scanPulseFrames <= 0) {
+        if (g_scanIntentOn) { livecap::setWainkIntent(false); g_scanIntentOn = false; }
+        return;
+    }
     constexpr uint32_t kScanControl = 0xBD38566Bull;
+    if (!g_scanIntentOn && livecap::wainkLoaded()) { livecap::setWainkIntent(true); g_scanIntentOn = true; }
     PAD::ENABLE_CONTROL_ACTION(0, kScanControl, TRUE);
     PAD::SET_CONTROL_VALUE_NEXT_FRAME(0, kScanControl, 1.f);
     if (--g_scanPulseFrames == 0) util::log("rating: scan key sent (0xBD38566B held %d frames)", 24);
@@ -373,7 +460,8 @@ void ratingScanPulseTick() {
 void triggerNativeScanPanel() {
     g_scanPulseFrames = 24;  // ~0.4 s at 60 fps: the game wants a hold, a single frame does nothing
     if (ui::isOpen()) ui::close();  // let the game see the key, not the menu
-    util::notify("%s", "已发送游戏车辆扫描键（方向键上，按住约 0.4 秒）：面向车辆时游戏原生评级面板会弹出；弹出后浮窗自动读取其中的当前评分。");
+    if (livecap::wainkLoaded()) livecap::setWainkIntent(true);
+    util::notify("%s", "已发送游戏车辆扫描键（方向键上，按住约 0.4 秒）：面向车辆或装 WAiNK 后车内会弹出游戏原生评级面板；弹出后浮窗自动读取其中的当前评分。");
 }
 
 void drawRatingHudImpl(bool tachometer) {
@@ -436,6 +524,7 @@ void buildStats(ui::Menu& m) {
     m.info("越野操控", "条形值（0–10）。", [x = r.bars.offroad] { return util::fmt("%.1f", x); });
     m.info("刚度", "条形值（0–10）。", [x = r.bars.strength] { return util::fmt("%.1f", x); });
     loadRatingHud();
+    m.toggle("打开载具页自动扫描一次", &g_ratingAutoScan, "打开载具（Vehicle）页面的第一帧就自动发送一次游戏扫描键，不用再手动按；车内需要 WAiNK Scanner 才会弹出原生面板。", [] { saveRatingHud(); });
     m.toggle("显示载具评分浮窗", &g_ratingHud, "只在打开载具（Vehicle）页面时，在右下角显示当前车辆的评分。默认开启。", [] { saveRatingHud(); });
     m.toggle("避让速度表", &g_ratingAvoidSpeedo, "速度表在右下角时，把评分浮窗向上让开。", [] { saveRatingHud(); });
     m.toggle("避让转速表", &g_ratingAvoidTacho, "传动与声音的转速表显示时，把评分浮窗向上让开。", [] { saveRatingHud(); });
