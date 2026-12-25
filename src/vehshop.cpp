@@ -1174,10 +1174,23 @@ void buildPerformanceHub(ui::Menu& m) {
 void buildWheelsHub(ui::Menu& m) {
     m.title = "车轮与轮胎";
     if (!game::exists(game::vehicle())) { m.info("不在车内", "先坐进一辆车。"); return; }
-    m.link("轮毂款式", rework::g_stanceRims, "游戏原生可用轮毂造型。", [] {});
+    m.link("轮毂款式", rework::g_stanceRims, "游戏原生可用轮毂造型。");
     m.link("整套轮胎", g_wheels, "只换游戏原生轮胎套件：全地形、越野、拉力、赛道等。");
     m.link("姿态与车轮", rework::g_stancePage, "车高、轮距、胎宽、倾角、偏距。");
     m.link("尺寸微调", rework::quickPage, "逐档调整轮毂尺寸、胎宽与车高。");
+    m.link("高级单件与车轮布局", wheelAdvanced, "按部位选具体配件。车轮布局可能使轮子消失或影响行驶。");
+    m.toggle("Bulletproof Tires", &g_bulletproof, "Your vehicle's tires can't burst (any vehicle you get into while this is on).", [] {
+        const Vehicle v = game::vehicle();
+        if (!g_bulletproof && game::exists(v)) VEHICLE::SET_VEHICLE_TYRES_CAN_BURST(v, TRUE);
+    });
+    m.action("Fix Tires", "Repairs every tire.", [] {
+        const Vehicle v = game::vehicle();
+        if (!game::exists(v)) return util::notify("Get in a vehicle first");
+        for (int t = 0; t < 8; ++t) VEHICLE::SET_VEHICLE_TYRE_FIXED(v, t);
+        util::notify("Tires fixed");
+    });
+    m.toggle("Show Every Slot", &g_everything, "Also the wheel and tire slots this vehicle doesn't list, and "
+             "Every Part in the Game. These skip the shop's check, so some may not show.", [] { ui::refresh(); });
 }
 void buildAppearanceHub(ui::Menu& m) {
     m.title = "外观";
@@ -1420,7 +1433,7 @@ int buildMenu() {
 
 int wheelsMenu() {
     buildMenu();
-    return g_wheels;
+    return g_wheelsHub;  // Vehicle > Wheels & Tires and Mod Shop > Wheels & Tires share one hub
 }
 
 void tick(double now) {

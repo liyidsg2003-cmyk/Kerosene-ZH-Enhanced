@@ -457,6 +457,7 @@ void tick(double now);  // UI fiber, every frame: the hotkey, and stops it on ar
 namespace vehicles {
 int buildSpawner();
 int buildOptions();
+bool vehiclePageOn();  // the Vehicle options page is the one on screen (rating overlay A1)
 void tick(double now);
 void reset();  // Turn Everything Off, Reset Kerosene, Unload Kerosene (0.14.1): Indestructible, Auto Repair, Engine Power and Top Speed Boost off, the car given back
 std::string placementProbe(const std::string& model);  // lab vplace: model dimensions, the nearest road node, the spot a spawn would take

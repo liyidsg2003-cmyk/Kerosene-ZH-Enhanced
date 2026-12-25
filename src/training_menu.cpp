@@ -393,6 +393,21 @@ int buildMenu() {
                 m.info("Training data is not ready.", getGameVersion() != KEROSENE_GAME_BUILD
                                                           ? "Training levels require GTA VI game build 1.0.2.1."
                                                           : "Training controls appear when the game loads this character's data.");
+                if (getGameVersion() == KEROSENE_GAME_BUILD)
+                    m.action("Make This Character Valid",
+                             "Some saves store training values (Menyoo/old sliders) outside what the game accepts, so the "
+                             "stock training controls stay locked. This clamps this character's record to the game's "
+                             "ranges, then the normal controls work again.",
+                             [who] {
+                                 if (training::repair(who)) {
+                                     util::notify("%s: training record made valid", i18n::tr(names[who]).c_str());
+                                     located = 0;
+                                     training::forgetLocation();
+                                     ui::refresh();
+                                 } else {
+                                     util::notify("Couldn't find this character's training record to repair.");
+                                 }
+                             });
                 // A stored lock must always be possible to turn off, including on an unsupported build.
                 for (auto skill : skills) {
                     auto &s = settings[who][skill];

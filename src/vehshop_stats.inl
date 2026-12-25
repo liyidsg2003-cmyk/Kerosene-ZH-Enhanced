@@ -8,20 +8,33 @@ namespace rework {
 
 int g_statsPage = -1;
 
-// ---- optional on-screen rating overlay (like the Speedometer: own switch, bottom-right) ----
-bool g_ratingHud = false;
+// ---- on-screen rating overlay (A1): shown only while the Vehicle page is open, on by default ----
+// Settings are saved in settings.ini. Kept to plain flags so the HUD can be toggled from the rating page
+// (which is opened from the Vehicle page, or from Mod Shop > Performance).
+bool g_ratingHud = true;      // on by default
+bool g_ratingAvoidSpeedo = true;   // move up above the Speedometer
+bool g_ratingAvoidTacho = true;    // move up above the Drivetrain tachometer
+bool g_ratingCompact = false;      // compact layout: overall/road/offroad only
 bool g_ratingHudLoaded = false;
 std::wstring ratingIniPath() { return util::dataDir() + L"settings.ini"; }
 void saveRatingHud() {
     util::Ini ini; ini.load(ratingIniPath());
     ini.seti("vrating_hud", g_ratingHud);
+    ini.seti("vrating_avoid_speedo", g_ratingAvoidSpeedo);
+    ini.seti("vrating_avoid_tacho", g_ratingAvoidTacho);
+    ini.seti("vrating_compact", g_ratingCompact);
     ini.save(ratingIniPath(), nullptr);
 }
 void loadRatingHud() {
     if (g_ratingHudLoaded) return;
     g_ratingHudLoaded = true;
     util::Ini ini;
-    if (ini.load(ratingIniPath())) g_ratingHud = ini.geti("vrating_hud", g_ratingHud) != 0;
+    if (ini.load(ratingIniPath())) {
+        g_ratingHud = ini.geti("vrating_hud", g_ratingHud) != 0;
+        g_ratingAvoidSpeedo = ini.geti("vrating_avoid_speedo", g_ratingAvoidSpeedo) != 0;
+        g_ratingAvoidTacho = ini.geti("vrating_avoid_tacho", g_ratingAvoidTacho) != 0;
+        g_ratingCompact = ini.geti("vrating_compact", g_ratingCompact) != 0;
+    }
 }
 bool ratingHudOnImpl() { loadRatingHud(); return g_ratingHud; }
 
@@ -73,27 +86,25 @@ void triggerNativeScanPanel() {
 void drawRatingHudImpl(bool tachometer) {
     loadRatingHud();
     if (!g_ratingHud || ui::hidden()) return;
+    // A1: the panel shows only while the Vehicle page is the page on screen.
+    if (!vehicles::vehiclePageOn()) return;
     const Vehicle v = game::vehicle();
     if (!game::exists(v)) return;
     const vehratings::VehicleRating& r = currentRating(v);
     if (!r.valid) return;
     const float aspect = ui::winAspect();
     auto W = [aspect](float f) { return f / aspect; };
-    const float h = 0.104f, w = W(0.230f);
+    const float h = g_ratingCompact ? 0.050f : 0.104f, w = W(0.230f);
     float x = 1.f - w - W(0.030f), y = 0.925f - h;
     // Avoid the speedometer (bottom-right) and the drivetrain tachometer (same corner): stack above them.
-    if (speedometer::bottomRightActive()) y -= 0.086f;
-    if (tachometer) y -= 0.306f;
+    if (g_ratingAvoidSpeedo && speedometer::bottomRightActive()) y -= 0.086f;
+    if (g_ratingAvoidTacho && tachometer) y -= 0.306f;
     ui::rect(x, y, w, h, 0x0A0713C8);
     ui::rect(x, y, w, ui::PY(2), ui::accent());
     ui::text(util::fmt("%d", r.overall), x + W(0.012f), y + 0.036f, 0.034f, 0xFFFFFFFF, 0);
     ui::text("/1000", x + W(0.086f), y + 0.043f, 0.012f, ui::accent2(), 0);
     ui::text(util::fmt("公路 %d  越野 %d", r.road, r.offroad), x + W(0.150f), y + 0.020f, 0.0115f, 0xA59CBDFF, 0);
-    auto bar = [&](const char* label, float val, float col) {
-        ui::text(label, x + W(0.012f), y + 0.064f + 0.0f, 0.0115f, 0xA59CBDFF, 0);
-        (void)val; (void)col;
-    };
-    (void)bar;
+    if (g_ratingCompact) return;
     // five bars (speed, acceleration, asphalt, off-road, strength), each 0..10
     const struct { const char* name; float v; } rows[5] = {
         {"速度", r.bars.speed}, {"加速", r.bars.acceleration}, {"公路操控", r.bars.asphalt},
@@ -128,7 +139,11 @@ void buildStats(ui::Menu& m) {
     m.info("柏油路操控", "原生条形值（0–10）。", [x = r.bars.asphalt] { return util::fmt("%.1f", x); });
     m.info("越野操控", "原生条形值（0–10）。", [x = r.bars.offroad] { return util::fmt("%.1f", x); });
     m.info("刚度", "原生条形值（0–10）。", [x = r.bars.strength] { return util::fmt("%.1f", x); });
-    m.toggle("显示载具评分浮窗", &g_ratingHud, "在屏幕右下角显示当前车辆的评分（像速度表一样单开一页，自动避开速度表/转速表）。", [] { saveRatingHud(); });
+    loadRatingHud();
+    m.toggle("显示载具评分浮窗", &g_ratingHud, "只在打开载具（Vehicle）页面时，在右下角显示当前车辆的评分。默认开启。", [] { saveRatingHud(); });
+    m.toggle("避让速度表", &g_ratingAvoidSpeedo, "速度表在右下角时，把评分浮窗向上让开。", [] { saveRatingHud(); });
+    m.toggle("避让转速表", &g_ratingAvoidTacho, "传动与声音的转速表显示时，把评分浮窗向上让开。", [] { saveRatingHud(); });
+    m.toggle("简洁模式", &g_ratingCompact, "只看综合评级和公路/越野分，不显示五条细项。", [] { saveRatingHud(); });
     m.action("打开游戏原生车辆扫描面板", "发送游戏自己的车辆扫描按键（0xBD38566B）。原版在步行时可用；安装 WAiNK 插件后车内也可用。",
              [] { triggerNativeScanPanel(); });
     m.info("说明", "这组数字来自游戏原生车辆评分查询，不是把配件字段估算成 0–100。");

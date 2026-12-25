@@ -26,6 +26,8 @@ struct Fitness {
 };
 unsigned ready(double now, unsigned wanted);
 bool read(int who, Skill skill, Value &result);
+// Clamp a record the game would reject to valid ranges (the "Make This Character Valid" button).
+bool repair(int who);
 bool write(int who, Skill skill, Value desired);
 // The weight grade in the same record, 0..3 (1..4 in the menu, lightest to heaviest). Writing it sets the body type to
 // go with the strength level (Lucia's special strength keeps type 16) and the weight attribute (14) to 40 / 60 / 80 / 100.

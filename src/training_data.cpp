@@ -54,7 +54,7 @@ struct Binding {
     uintptr_t target=0;
 };
 Arena arena{};
-Binding bound[2]{}, found[2]{};
+Binding bound[2]{}, found[2]{}, rawFound[2]{};
 bool ambiguous[2]{};
 uintptr_t scanOffset = 0;
 int missedPasses = 0;  // full searches in a row that didn't find a lead that's wanted: the pause between them grows
@@ -103,9 +103,32 @@ bool headerAt(uintptr_t p, MapHeader &h) {
            h.capacity <= 256 && arena.contains(p, sizeof(h) + h.capacity * sizeof(Entry));
 }
 #include "local_training.inl"
+// Strict: only a record the game itself would keep is "ready" (same rules as upstream 0.15.0).
+// A character whose record fails these checks gets the "Make This Character Valid" button on its page,
+// which clamps the record to these ranges; after that the stock training controls work unchanged.
+// Locate the record ignoring the range checks (for repair): same chain as resolve, no field validation.
+bool locate(Binding b, int who, Record &r, uintptr_t &field) {
+#ifdef _WIN32
+    if (b.target) {
+        if (b.domain > 2) return false;
+        uintptr_t target = 0;
+        // registryStrict refuses an out-of-range record; walk the same chain without the range test
+        return registryRaw(b, who, r, field);
+    }
+#endif
+    MapHeader h;
+    Entry e;
+    Owner owner;
+    if (!b.map || !headerAt(b.map, h) || b.slot >= h.capacity || !loadAt(b.map + sizeof(h) + b.slot * sizeof(e), e) ||
+        e.key != characters[who] || !loadAt(e.owner, owner) || owner.character != characters[who] || owner.index != unsigned(who) ||
+        owner.scope != scopes[who] || !arena.contains(owner.physique, sizeof(uintptr_t) + sizeof(Record)))
+        return false;
+    field = owner.physique + sizeof(uintptr_t);
+    return loadAt(field, r);
+}
 bool resolve(Binding b, int who, Record &r, uintptr_t &field, uintptr_t *ownerOut = nullptr) {
 #ifdef _WIN32
-    if (b.target) return registry(b,who,r,field);
+    if (b.target) return registryStrict(b,who,r,field);
 #endif
     MapHeader h;
     Entry e;
@@ -116,17 +139,9 @@ bool resolve(Binding b, int who, Record &r, uintptr_t &field, uintptr_t *ownerOu
         return false;
     field = owner.physique + sizeof(uintptr_t);
     if (ownerOut) *ownerOut = e.owner;
-    if(!loadAt(field,r)) return false;
-    if (ownerOut == nullptr && validRecord(r,who)) return true;  // 我们的宽松校验（兼容 Menyoo 存档）
-    if (ownerOut) return allowed(who, Strength, r.strength) && allowed(who, Cardio, r.cardio) &&
-           r.weight >= 0 && r.weight <= 3 && r.body >= 0 &&
+    return loadAt(field, r) && r.character == characters[who] && allowed(who, Strength, r.strength) &&
+           allowed(who, Cardio, r.cardio) && r.weight >= 0 && r.weight <= 3 && r.body >= 0 &&
            r.body <= 4 * highest(who, Strength) + 3 && r.focusLevel >= 0 && r.focusLevel <= 3 && r.focusPoints >= 0;
-    static bool seen[2]{};
-    if(!seen[who] && r.character==characters[who]) {
-        seen[who]=true;
-        util::log("training: invalid %d body=%d weight=%d strength=%d/%d/%d cardio=%d/%d/%d focus=%d/%d",who,r.body,r.weight,r.strength.level,r.strength.points,r.strength.sessions,r.cardio.level,r.cardio.points,r.cardio.sessions,r.focusLevel,r.focusPoints);
-    }
-    return false;
 }
 void inspectMap(uintptr_t p) {
     MapHeader h;
@@ -142,8 +157,12 @@ void inspectMap(uintptr_t p) {
         Binding candidate{p, i};
         Record r;
         uintptr_t address, previous;
-        if (!resolve(candidate, who, r, address))
+        if (!locate(candidate, who, r, address))
             continue;
+        if (!resolve(candidate, who, r, address)) {
+            rawFound[who] = candidate;  // record exists but is out of range: make-valid can fix it
+            continue;
+        }
         if (found[who].map && (!resolve(found[who], who, r, previous) || previous != address))
             ambiguous[who] = true;
         found[who] = candidate;
@@ -395,7 +414,7 @@ void maintainNutrition(double now, int who, unsigned mask) {
 
 void forgetLocation() {
     arena = {};
-    bound[0] = bound[1] = found[0] = found[1] = {};
+    bound[0] = bound[1] = found[0] = found[1] = rawFound[0] = rawFound[1] = {};
     ambiguous[0] = ambiguous[1] = false;
     scanOffset = 0;
     retryAt = 0;
@@ -450,6 +469,7 @@ unsigned ready(double now, unsigned wanted) {
 #ifdef _WIN32
         if (!bound[who].map && (wanted & (1u<<who))) {
             bound[who]=findRegistry(who);
+            if (bound[who].target) rawFound[who]=bound[who];
             util::log("training: %s registry=%d ambiguousMap=%d",who?"Lucia":"Jason",int(bound[who].target!=0),int(ambiguous[who]));
         }
 #endif
@@ -464,6 +484,58 @@ unsigned ready(double now, unsigned wanted) {
     missedPasses = (wanted & ~mask) ? std::min(missedPasses + 1, 5) : 0;
     retryAt = now + std::min(30.0, 2.0 * double(1 << std::max(0, missedPasses - 1)));
     return mask;
+}
+// Clamp a record the game would reject into the ranges the stock training code accepts. Only the
+// fields that make the record invalid are touched; the rest of the record is left as the game has it.
+// Returns true when the record is now valid (and the stock controls can read/write it).
+bool repair(int who) {
+    if (who < 0 || who > 1 || getGameVersion() != KEROSENE_GAME_BUILD) return false;
+    const Arena live = currentArena();
+    if (live.base != arena.base || live.size != arena.size || live.mapType != arena.mapType) {
+        forgetLocation();
+        arena = live;
+    }
+    if (!arena.base) return false;
+    // Try the bound record, the raw candidates, then a full registry lookup.
+    Binding tries[4] = {bound[who], rawFound[who], found[who], Binding{}};
+#ifdef _WIN32
+    tries[3] = findRegistryRaw(who);
+#endif
+    Record r; uintptr_t field;
+    for (const Binding &b : tries) {
+        if (!b.map && !b.target) continue;
+        if (!locate(b, who, r, field)) continue;
+        if (allowed(who, Strength, r.strength) && allowed(who, Cardio, r.cardio) && r.weight >= 0 && r.weight <= 3 &&
+            r.body >= 0 && r.body <= 4 * highest(who, Strength) + 3 && r.focusLevel >= 0 && r.focusLevel <= 3 &&
+            r.focusPoints >= 0)
+            return true;  // already valid
+        Record fixed = r;
+        fixed.character = characters[who];
+        for (int split = 0; split < 2; ++split) {
+            struct { int *level; int *points; int *sessions; int maxLevel; } s{
+                split == 0 ? &fixed.strength.level : &fixed.cardio.level,
+                split == 0 ? &fixed.strength.points : &fixed.cardio.points,
+                split == 0 ? &fixed.strength.sessions : &fixed.cardio.sessions,
+                highest(who, split == 0 ? Strength : Cardio)};
+            *s.level = std::max(0, std::min(s.maxLevel, *s.level));
+            *s.points = std::max(0, *s.points);
+            *s.sessions = std::max(0, std::min(split == 0 ? 3 : 3, *s.sessions));
+        }
+        fixed.focusLevel = std::max(0, std::min(3, fixed.focusLevel));
+        fixed.focusPoints = std::max(0, fixed.focusPoints);
+        fixed.weight = std::max(0, std::min(3, fixed.weight));
+        fixed.body = std::max(0, std::min(4 * highest(who, Strength) + 3, fixed.body));
+        // write only the clamped block (character .. focusPoints), keeping the game's float/stamp fields
+        const size_t bytes = offsetof(Record, updateStamp);
+        if (!replaceBytes(field, &r, &fixed, bytes)) continue;
+        util::log("training: repaired %s record: body=%d weight=%d strength=%d/%d/%d cardio=%d/%d/%d focus=%d/%d",
+                  who ? "Lucia" : "Jason", fixed.body, fixed.weight, fixed.strength.level, fixed.strength.points,
+                  fixed.strength.sessions, fixed.cardio.level, fixed.cardio.points, fixed.cardio.sessions,
+                  fixed.focusLevel, fixed.focusPoints);
+        bound[who] = b;
+        return true;
+    }
+    return false;
 }
 Value skillValue(const Record &r, Skill skill) {
     return skill == Strength ? r.strength : skill == Cardio ? r.cardio : Value{r.focusLevel, r.focusPoints, 0};

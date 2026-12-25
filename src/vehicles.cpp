@@ -1224,6 +1224,10 @@ void reset() {
     siren::trafficOff();
 }
 
+int g_vehiclePage = -1;
+int vehiclePage() { return g_vehiclePage; }
+bool vehiclePageOn() { return ui::isOpen() && ui::currentMenu() == g_vehiclePage; }
+
 int buildOptions() {
     static const bool s_unloadHandler = util::onPluginUnload(&unloadNow);  // 0.14.1: see unguard (#275)
     (void)s_unloadHandler;
@@ -1235,6 +1239,8 @@ int buildOptions() {
     const int drivetrain = drive::buildMenu();
     const int speedo = speedometer::buildMenu();
     const int shop = vshop::buildMenu();
+    const int wheels = vshop::wheelsMenu();
+    g_vehiclePage = id;
     const int saved = vsaved::buildMenu();
     const int autoDrive = vautodrive::buildMenu();
     const int perfM = ui::create("Performance", "vehicle_performance");
@@ -1296,6 +1302,8 @@ int buildOptions() {
             if (game::exists(game::vehicle())) vshop::fullUpgrade();
         })
         .link(i18n::tr("Real Mod Shop"), vshop::shopPage(), i18n::tr("Pick a real in-game mod shop, move the vehicle to its service area and wait for the game's own mod shop menu."))
+        .link("Wheels & Tires", wheels, "Rims, tires, wheel size, width, camber, ride height, tire grip and more; "
+              "Bulletproof Tires.")
         .link("Saved Vehicles", saved, "Save the vehicle you're in exactly as it is (paint, parts, wheels...) and "
               "spawn it again any time. 10 slots, up to 200.")
         .val([] { return vsaved::usedText(); })
@@ -1318,7 +1326,7 @@ int buildOptions() {
         .link("Speedometer", speedo, "Your vehicle's speed on screen: units, position, peak speed and an accuracy check. Drivetrain & "
               "Sound's tachometer takes its place while it shows.")
         .val([] { return i18n::tr(speedometer::enabled() ? "On" : "Off"); })
-        .link("Vehicle Rating", vshop::statsPage(), "The game's own five vehicle rating bars and road/off-road scores out of 1000, on a page of its own. Turn on its screen overlay to show it bottom-right like the Speedometer (it moves above the Speedometer/tachometer when both are on).")
+        .link("Vehicle Rating", vshop::statsPage(), "The game's own five vehicle rating bars and road/off-road scores out of 1000, on a page of its own. Its overlay shows in the bottom-right while this Vehicle page is open (on by default; set it on the rating page).")
         .val([] { return i18n::tr(vshop::ratingHudOn() ? "On" : "Off"); })
         .action("Delete Current Vehicle", "Removes the vehicle you're in (you're put on foot first).", [] {
             Vehicle v = needVehicle();
