@@ -4,7 +4,7 @@
 
 # Kerosene ZH Enhanced · 中文增强版
 
-**[下载中文通用包 v0.14.5-alpha.zh.1](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.14.5-alpha.zh.1/Kerosene-ZH-Enhanced-v0.14.5-alpha.zh.1.zip) · [安装与回滚](INSTALL-ZH.md) · [版本记录](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases) · [上游项目](https://github.com/ACDevkit/Kerosene)**
+**[下载中文通用包 v0.15.0-alpha.zh.1](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.1/Kerosene-ZH-Enhanced-v0.15.0-alpha.zh.1.zip) · [安装与回滚](INSTALL-ZH.md) · [版本记录](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases) · [上游项目](https://github.com/ACDevkit/Kerosene)**
 
 Kerosene 是一款基于 ViceHook 的免费开源 GTA VI 故事模式修改器。你可以生成车辆、保存角色穿搭、调整天气和时间，也可以用自由镜头和场景编辑器布置拍摄现场。
 
@@ -27,6 +27,22 @@ Vodka 和 Darner 共用一个 ZIP。解压到临时目录，把 **`Kerosene.asi`
 **升级前**退出游戏和宿主，将旧的 `Kerosene.asi` 和整个 `Kerosene/` 备份到加载目录之外。合并数据目录，替换同名文件，保留自己的设置、收藏和方案。确保只有一份 Kerosene 在加载。
 
 **[查看前置下载、Darner 开关与回滚步骤](INSTALL-ZH.md)**。本包不含启动器或加载器。Darner 尚未实机验证。
+
+## 0.15.0 上游新增功能（已同步，中文界面）
+
+| 功能 | 入口 | 说明 |
+| --- | --- | --- |
+| KERO Radio | 载具 → KERO Radio | 把 MP3/WAV/FLAC/M4A/WMA/AAC 放进 `Kerosene\radio`，变成车载电台，独立图标、音量与随机 |
+| Handling Tuner | 载具 → 性能 → 操控调校 | 每辆车保存重量、抓地、刹车、转向、手刹、齿比；自带 Drift / Grip / Heavy |
+| Surface Grip | 载具 → 性能 | 柏油、泥地、草地分别设置抓地 |
+| 警笛改进 | 载具 → 载具改装 | 保留本车车牌，可真正拆除警笛；开启时车流会避让 |
+| 我的车牌 | Spawner → 车辆生成 | 刷出的车可用最多 8 位自定义车牌 |
+| 截图 | 视觉 → 录制与捕获 | 保存游戏画面为 PNG，菜单不入画 |
+| 跳过过场 | 任务 | 手动跳过，失败后自动跳过 |
+| 体型与衣柜 | 玩家 → 衣柜 / 训练 | 12 种体型预设、体重等级、Clothes Only、Always Shoeless |
+| 其他 | 玩家 / 世界 / 设置 | Never Hungry、Clean Up、Always Clean、Open Nearest Vault、删除自建主题、导出诊断日志 |
+
+随包 SDK 已升级到 ViceHook 0.33.0；新 ViceHook API 通过 vhx 动态查找，老环境缺失时对应行显示不可用并说明原因。
 
 ## 中文增强版改了哪些地方
 
@@ -119,7 +135,7 @@ Vodka 和 Darner 共用一个 ZIP。解压到临时目录，把 **`Kerosene.asi`
 
 ## 还有哪些原版功能
 
-以下图片和功能介绍取自 [ACDevkit 的 0.14.5-alpha 说明](README.upstream.md#features)。图片展示上游界面，中文分支的改装店和设置页已有调整。
+以下图片和功能介绍取自 [ACDevkit 的 0.15.0-alpha 说明](README.upstream.md#features)。图片展示上游界面，中文分支的改装店和设置页已有调整。
 
 ![原版 Kerosene 主菜单、全局搜索、收藏、武器和物品生成界面](https://github.com/user-attachments/assets/aadce566-5bf6-4934-87b0-90f92bcfca14)
 
@@ -155,7 +171,7 @@ build.bat
 
 ## 来源与许可
 
-本项目是 [ACDevkit/Kerosene 0.14.5-alpha](https://github.com/ACDevkit/Kerosene/tree/b7c889337af42b31fd467815cd65faa8f42b17cd) 的独立社区分支，沿用 [MIT 许可证](LICENSE)。感谢上游作者和贡献者、简体中文译者 xuanwoa 以及 ViceHook 开发者。详见 [上游致谢](README.upstream.md#credits) 和 [SDK 说明](sdk/vicehook/NOTICE.md)。
+本项目是 [ACDevkit/Kerosene 0.15.0-alpha](https://github.com/ACDevkit/Kerosene/tree/b7c889337af42b31fd467815cd65faa8f42b17cd) 的独立社区分支，沿用 [MIT 许可证](LICENSE)。感谢上游作者和贡献者、简体中文译者 xuanwoa 以及 ViceHook 开发者。详见 [上游致谢](README.upstream.md#credits) 和 [SDK 说明](sdk/vicehook/NOTICE.md)。
 
 中文增强版开发分支为 `zh-enhanced`，`main` 保留上游版本。请通过本仓库的 Releases 更新，使用上游更新工具可能覆盖中文增强功能。
 

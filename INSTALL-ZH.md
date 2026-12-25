@@ -1,6 +1,6 @@
 # Kerosene 中文增强版安装与回滚
 
-[下载通用 ZIP](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.14.5-alpha.zh.1/Kerosene-ZH-Enhanced-v0.14.5-alpha.zh.1.zip) · [SHA-256 校验文件](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.14.5-alpha.zh.1/SHA256SUMS.txt)。下载后可在 PowerShell 运行 `Get-FileHash .\Kerosene-ZH-Enhanced-v0.14.5-alpha.zh.1.zip`，与校验文件中的值比对。
+[下载通用 ZIP](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.1/Kerosene-ZH-Enhanced-v0.15.0-alpha.zh.1.zip) · [SHA-256 校验文件](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.1/SHA256SUMS.txt)。下载后可在 PowerShell 运行 `Get-FileHash .\Kerosene-ZH-Enhanced-v0.15.0-alpha.zh.1.zip`，与校验文件中的值比对。
 
 Windows x64 · GTA VI 故事模式 · 目标构建 Xbox Series 1.0.2.1。仅用于 Windows 宿主，不能直接安装到 Xbox 主机。
 
@@ -20,7 +20,11 @@ Vodka 和 Darner 共用一个 ZIP。解压到临时目录，把 **`Kerosene.asi`
 
 ## 分环境安装
 
-通用包只含修改器和配套数据。已能打开原版菜单的用户可沿用原有前置。首次使用独立 ViceHook 时，可从[上游同版本发布页](https://github.com/ACDevkit/Kerosene/releases/tag/v0.14.5-alpha)获取下文对应的前置文件。只取缺少的依赖，避免用上游安装脚本覆盖增强版。
+通用包只含修改器和配套数据。已能打开原版菜单的用户可沿用原有前置。首次使用独立 ViceHook 时，可从[上游同版本发布页](https://github.com/ACDevkit/Kerosene/releases/tag/v0.15.0-alpha)获取下文对应的前置文件。只取缺少的依赖，避免用上游安装脚本覆盖增强版。
+
+## 随包 SDK 与 ViceHook 版本
+
+本版随包 SDK 为 ViceHook 0.33.0；需要新功能（KERO Radio、Handling Tuner、车牌、截图等）时请配官方 ViceHook 0.33.0。仅有老版/VISE 兼容桥时，新功能会显示不可用，其余功能照常。
 
 ### Vodka 已装 VISE
 
@@ -29,13 +33,13 @@ Vodka 和 Darner 共用一个 ZIP。解压到临时目录，把 **`Kerosene.asi`
 
 ### Vodka 独立 ViceHook
 
-1. 未装 VISE 且缺少前置时，从上游 `Kerosene-0.14.5-alpha-larp.zip` 取 `bin\xinput1_4.dll` 放到 `vodka.exe` 旁边，取 `mods\ViceHook.dll` 放进同级 `mods\`。如已有其他加载器占用同名文件，先确认用途，避免覆盖。
+1. 未装 VISE 且缺少前置时，从上游 `Kerosene-0.15.0-alpha-larp.zip` 取 `bin\xinput1_4.dll` 放到 `vodka.exe` 旁边，取 `mods\ViceHook.dll` 放进同级 `mods\`。如已有其他加载器占用同名文件，先确认用途，避免覆盖。
 2. 把增强版的两项放到同一个 `mods\`，让 `Kerosene.asi` 与 `ViceHook.dll` 并排。用 `vodka-launcher.exe` 启动，进入故事模式按 **F4**。此方式由 ViceHook 加载，Vodka 的原生 Mods 开关不控制菜单。
 
 ### Darner
 
 1. 在资源管理器地址栏输入 `%LOCALAPPDATA%\darner`。如果通过 F1 的 DARNER FOLDER 或 `DARNER_HOME` 改过位置，以下操作都在实际数据目录完成。
-2. 打开或新建 `mods` 文件夹。缺少前置时，从上游 `Kerosene-0.14.5-alpha-victory-darner.zip` 取 `mods\ViceHook.dll` 放进去。复制增强版后，确认 `ViceHook.dll`、`Kerosene.asi` 和 `Kerosene\` 三项并排。
+2. 打开或新建 `mods` 文件夹。缺少前置时，从上游 `Kerosene-0.15.0-alpha-victory-darner.zip` 取 `mods\ViceHook.dll` 放进去。复制增强版后，确认 `ViceHook.dll`、`Kerosene.asi` 和 `Kerosene\` 三项并排。
 3. **v2026.12.08.01 及以后**，关闭 Darner，在数据目录打开或新建 `darner-settings.txt`，添加或修改为单独一行 `DARNER_MODS=1`。不要写到 Windows 环境变量。使用 `Play-Darner.cmd` 时，脚本所在目录的 `darner-settings.txt` 也要设置这一行。
 4. 重启进入故事模式，按 **F6**。更新 Darner 后若菜单消失，先检查模组开关是否被重置。
 
