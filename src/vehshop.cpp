@@ -1378,6 +1378,7 @@ void fit(const Vehicle& v, uint32_t slot, uint32_t item, bool anyPart) {
             how = added ? "the game's add" : "fit native";
         }
     }
+    rework::invalidateLiveRating();  // 部件改了：上一次面板捕获不再代表这辆车
     util::log("mod shop: %s %s: %08llX -> %08X (%s)", slotName(slot).c_str(), item ? partName(item).c_str() : "off",
               (unsigned long long)(cur < 0 ? 0 : cur), item, how);
     // A newer part for the same slot replaces the one still waiting for its check (quick presses on a slot page).
@@ -1449,6 +1450,8 @@ void tick(double now) {
     const bool changed=vv!=s_lastReworkCar;
     if(changed){s_lastReworkCar=vv;rework::clearColourCache();}
     static bool waiting=false;
+    rework::ratingCaptureTick();   // 评分浮窗 A1：捕获游戏原生评级面板的当前评分（只读）
+    rework::ratingScanPulseTick(); // 修改器发出的扫描键脉冲（打开原生评级面板）
     rework::sparkTick(now);
     shopTick(now);
     smartsuite::tickExtra();

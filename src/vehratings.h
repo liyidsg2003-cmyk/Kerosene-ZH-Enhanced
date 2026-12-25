@@ -19,6 +19,7 @@ struct VehicleRating {
     int road = 0, offroad = 0;      // native ratings, 0..1000
     int overall = 0;                // best road/off-road, capped 1000
     bool valid = false;
+    bool live = false;              // true: captured from the game's stats panel (the car as it is now, parts fitted)
 };
 
 inline float bar10(float v) {
