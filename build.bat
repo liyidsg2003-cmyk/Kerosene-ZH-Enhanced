@@ -98,8 +98,8 @@ if errorlevel 1 (
   set "RES=build\Kerosene.res"
 )
 if defined LAB_FLAG (echo Building Kerosene.asi WITH THE DEVELOPER LAB ^(not for release^)...) else echo Building Kerosene.asi...
-rem /Brepro: the same source always builds the same Kerosene.asi, byte for byte (no time stamps), so a build checked
-rem (or sent to an antivirus vendor) before a release is the very file the release ships.
+rem /Brepro removes timestamp variation. For byte comparison keep the same toolchain and source path:
+rem MSVC anonymous namespace identifiers can change when the source directory changes.
 rem Drivetrain & Sound (#211): its game callbacks (src\drivetrain\vehicle_audio.cpp) use SafetyHook 0.7.0, which needs
 rem C++23; the rest of Kerosene stays C++17. tools\get_safetyhook.cmd unpacks the pinned, hash-checked release into
 rem build\safetyhook-0.7.0 (downloaded once; put the zip in build\ to build offline). SafetyHook and Zydis are compiled
