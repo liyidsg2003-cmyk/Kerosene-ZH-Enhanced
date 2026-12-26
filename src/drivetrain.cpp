@@ -810,7 +810,7 @@ bool draw() {
              : cfg.mode    ? "AUTO"
                            : "MANUAL";
     const uint32_t shiftInk = light ? mixInk(0xff463dff, 0xffefdbff, light) : 0;
-    cluster::header(x, y, w, cfg.hudStyle, gear, mode, speed, cfg.units ? "km/h" : "mph", rpm, f, accent, shiftInk);
+    cluster::header(x, y, w, cfg.hudStyle, gear, i18n::tr(mode).c_str(), speed, cfg.units ? "km/h" : "mph", rpm, f, accent, shiftInk);
     if (cfg.times) drawTimes(l, x, y + baseH - .002f, w, light);
     if (tuning::active() && tuning::tune.lamp && !l.out.disengage && l.gear>0 && l.gear<l.input.top &&
         l.input.rpm>=.01f*tuning::tune.flashPct*l.input.redline)

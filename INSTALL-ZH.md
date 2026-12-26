@@ -1,6 +1,6 @@
 # Kerosene 中文增强版安装与回滚
 
-[下载通用 ZIP](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.1.local9/Kerosene-ZH-Enhanced-v0.15.0-alpha.zh.1.local9.zip) · [SHA-256 校验文件](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.1.local9/SHA256SUMS.txt)。下载后可在 PowerShell 运行 `Get-FileHash .\Kerosene-ZH-Enhanced-v0.15.0-alpha.zh.1.local9.zip`，与校验文件中的值比对。
+[下载通用 ZIP](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.2/Kerosene-ZH-Enhanced-v0.15.0-alpha.zh.2.zip) · [SHA-256 校验文件](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.2/SHA256SUMS.txt)。下载后可在 PowerShell 运行 `Get-FileHash .\Kerosene-ZH-Enhanced-v0.15.0-alpha.zh.2.zip`，与校验文件中的值比对。
 
 Windows x64 · GTA VI 故事模式 · 目标构建 Xbox Series 1.0.2.1。仅用于 Windows 宿主，不能直接安装到 Xbox 主机。
 

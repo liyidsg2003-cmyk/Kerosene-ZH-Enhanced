@@ -26,6 +26,7 @@
 namespace locations {
 namespace {
 struct Loc {
+    std::string searchLanguage, translatedKey;
     std::string id, region, sub, cat, flags, name, area, key;  // key: lower-case name + area, for search
     float x = 0, y = 0, z = 0;                                 // as in the file
     bool fixed = false;                                        // exact spot from locations_fixes.txt
@@ -51,6 +52,20 @@ std::wstring fixesPath() { return util::dataDir() + L"locations_fixes.txt"; }
 std::wstring surveyedPath() { return util::dataDir() + L"locations_surveyed.txt"; }
 bool hasFlag(const Loc& l, const char* f) { return l.flags.find(f) != std::string::npos; }
 std::string displayName(const Loc& l) { return i18n::name("location", l.id, l.name); }
+// Keep the original index searchable and lazily refresh translated labels after a language change.
+bool matchesLocation(Loc& l, const std::string& query) {
+    if (l.key.find(query) != std::string::npos) return true;
+    const auto& language = i18n::language();
+    if (language == "en-US") return false;
+    if (l.searchLanguage != language) {
+        l.translatedKey = util::lower(displayName(l) + " " + i18n::name("location", l.area, l.area) + " " +
+                                     i18n::name("category", l.sub, l.sub) + " " + i18n::name("category", l.cat, l.cat) +
+                                     " " + i18n::name("category", l.region, l.region));
+        l.searchLanguage = language;
+    }
+    return l.translatedKey.find(query) != std::string::npos;
+}
+
 
 Vector3 target(const Loc& l) {
     if (l.fixed) return game::vec(l.fx, l.fy, l.fz);
@@ -183,7 +198,7 @@ void rebuildList(ui::Menu& m) {
         m.action("Search...", "Type part of a name, street or area, e.g. \"ocean beach\" or \"gas\".", [] { searchPrompt(); })
             .val([] { return g_search.empty() ? i18n::tr("(type)") : "\"" + g_search + "\""; });
         if (q.empty()) return;
-        for (size_t i = 0; i < g_locs.size(); ++i) if (g_locs[i].key.find(q) != std::string::npos) idx.push_back(int(i));
+        for (size_t i = 0; i < g_locs.size(); ++i) if (matchesLocation(g_locs[i], q)) idx.push_back(int(i));
         if (idx.empty()) { m.info("No matches", "Nothing in locations.txt matches that."); return; }
         break;
     case NEAREST: {
@@ -346,7 +361,7 @@ std::vector<Place> find(const std::string& query, const Vector3& from, size_t ma
     const std::string q = util::lower(util::trim(query));
     std::vector<std::pair<float, size_t>> hits;
     for (size_t i = 0; i < g_locs.size(); ++i) {
-        if (!q.empty() && g_locs[i].key.find(q) == std::string::npos) continue;
+        if (!matchesLocation(g_locs[i], q)) continue;
         const Vector3 t = target(g_locs[i]);
         hits.push_back({std::hypot(t.x - from.x, t.y - from.y), i});
     }
@@ -383,7 +398,7 @@ int buildMenu() {
         if (l.empty()) return;
         std::vector<int> idx;
         for (size_t i = 0; i < g_locs.size(); ++i)
-            if (g_locs[i].key.find(l) != std::string::npos) idx.push_back(int(i));
+            if (matchesLocation(g_locs[i], l)) idx.push_back(int(i));
         std::sort(idx.begin(), idx.end(), [](int a, int b) { return util::lower(g_locs[size_t(a)].name) < util::lower(g_locs[size_t(b)].name); });
         for (int i : idx) addRow(m, i, i18n::name("category", g_locs[size_t(i)].sub, g_locs[size_t(i)].sub));
     }, [](const std::string& q) {

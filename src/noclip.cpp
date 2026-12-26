@@ -340,12 +340,12 @@ void tick(double now, float dt) {
 void drawHud() {
     if (!g_on || ui::hidden() || ui::isOpen()) return;
     std::string keys;  // "[.] faster  [,] slower", or the numpad's when they have none
-    if (const int vk = ui::hotkey(ui::Hotkey::NoclipFaster)) keys = "[" + ui::keyName(vk) + "] faster  ";
-    if (const int vk = ui::hotkey(ui::Hotkey::NoclipSlower)) keys += "[" + ui::keyName(vk) + "] slower  ";
-    if (keys.empty()) keys = "Num +/- speed  ";
+    if (const int vk = ui::hotkey(ui::Hotkey::NoclipFaster)) keys = "[" + ui::keyName(vk) + i18n::tr("] faster") + "  ";
+    if (const int vk = ui::hotkey(ui::Hotkey::NoclipSlower)) keys += "[" + ui::keyName(vk) + i18n::tr("] slower") + "  ";
+    if (keys.empty()) keys = i18n::tr("Num +/- speed") + "  ";
     std::string s = util::fmt("NOCLIP   speed %.1fx   |   WASD move  Space/Ctrl up/down  %sShift fast  Alt slow  %s exit",
                               g_speed, keys.c_str(), ui::keyName(ui::hotkey(ui::Hotkey::Noclip)).c_str());
-    float w = float(util::utf8Len(s)) * 0.0125f * 0.56f / ui::winAspect() + ui::PX(24);
+    float w = ui::textWidth(s, 0.0125f) + ui::PX(24);
     ui::rect(0.5f - w * 0.5f, 0.955f, w, ui::PY(24), 0x0A0713B0);
     ui::rect(0.5f - w * 0.5f, 0.955f, w, ui::PY(2), ui::accent());
     ui::text(s, 0.5f, 0.955f + ui::PY(13), 0.0125f, 0xE9E4F5FF, 1);

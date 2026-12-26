@@ -325,9 +325,9 @@ void buildCourses(ui::Menu& m){
     }
     int family=tyreFamily();
     int autoGroup=family==1?(vehsmart::carClassOf(categoryOf())==vehsmart::CarClass::Offroad||vehsmart::carClassOf(categoryOf())==vehsmart::CarClass::SuvPickup?2:1):family;
-    m.list("赛事系列",&courseGroup,{"本车适用","VC 街头赛","乡村越野赛","Gellhorn 国际赛道","Boone 淘汰赛","Ambrosia 德比","泥地俱乐部","计时与特技","自行车路况"},"左右切换系列。根据你选择的赛道和当前车辆推荐，未自动检测任务。",[]{ui::refresh();}).noSave();
+    m.list("赛事系列",&courseGroup,{"本车适用","罪城街头赛","乡村越野赛","盖尔霍恩国际赛道","布恩淘汰赛","安柏西亚德比","泥地俱乐部","计时与特技","自行车路况"},"左右切换系列。根据你选择的赛道和当前车辆推荐，未自动检测任务。",[]{ui::refresh();}).noSave();
     if(courseGroup==5){
-        m.info("Ambrosia · 椭圆与八字","租场车撞车德比，建议保留赛场配置。此页仅供查阅，不替换轮胎。");return;
+        m.info("安柏西亚 · 椭圆与八字","租场车撞车德比，建议保留赛场配置。此页仅供查阅，不替换轮胎。");return;
     }
     if(!autoGroup&&!courseGroup){m.info("未识别两轮车型","切换赛事可查阅，未确认车型不写入。");return;}
     auto model=game::modelOf(v);

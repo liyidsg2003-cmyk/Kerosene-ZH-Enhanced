@@ -6,7 +6,7 @@
 
 **基于 [ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene) 0.15.0-alpha 的独立中文增强分支。** 原版全部功能照常使用，并集中改好了三件事：**中文改装店与赛事调校**、**游戏原生的「当前」车辆评分**、**键盘/手柄快捷键与中文界面**。所有改动都在 0.15.0-alpha 之上叠加，不删原版功能。
 
-**[下载主包 v0.15.0-alpha.zh.1.local9](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.1.local9/Kerosene-ZH-Enhanced-v0.15.0-alpha.zh.1.local9.zip) · [SHA-256 校验文件](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.1.local9/SHA256SUMS.txt) · [安装与回滚](INSTALL-ZH.md) · [版本记录](CHANGELOG.md) · [上游项目](https://github.com/ACDevkit/Kerosene)**
+**[下载主包 v0.15.0-alpha.zh.2](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.2/Kerosene-ZH-Enhanced-v0.15.0-alpha.zh.2.zip) · [SHA-256 校验文件](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.2/SHA256SUMS.txt) · [安装与回滚](INSTALL-ZH.md) · [版本记录](CHANGELOG.md) · [上游项目](https://github.com/ACDevkit/Kerosene)**
 
 Windows x64 · GTA VI 故事模式 · 目标构建 Xbox Series 1.0.2.1。发布包只含修改器本体与数据，不含游戏文件、启动器或加载器；源码在本仓库，可按下方步骤自行编译。
 
@@ -17,6 +17,8 @@ Windows x64 · GTA VI 故事模式 · 目标构建 Xbox Series 1.0.2.1。发布�
 ### 1. 中文改装店与整备工具（在 0.15 上游基础上重做并新增）
 
 > **改装建议**　建议先用「真实改装店导航」前往游戏内的改装店，再使用「全车升级」提升性能。全车升级会保留车高，支持氮气的车型会优先安装氮气。随后可以按喜好微调车漆、涂装和姿态。
+
+zh.2 补齐角色和地点词条，并更新穿墙飞行提示、场景编辑器和驾驶仪表。升级时请同时替换插件和配套数据。
 
 local9 已有玩家在 Vodka 上实测通过随机车漆与双线条纹、前盖换色、试装确认与撤销，以及车内扫描自己乘坐的车辆。可选配件和涂装因车型而异。
 
