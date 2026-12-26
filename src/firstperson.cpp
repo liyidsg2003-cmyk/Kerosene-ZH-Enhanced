@@ -428,6 +428,7 @@ void rows(ui::Menu& m) {
     m.info("First Person View", "What the camera is doing now: Off, First person, Paused (freecam or vehicle), or "
            "Finding camera just after you turn it on.", [] { return i18n::tr(status()); });
     if (!ok) m.na();
+    settingsm::hotkeyRow(m, ui::Hotkey::FirstPerson, "First Person Hotkey");
 }
 
 void lab(const std::string& sub) {

@@ -192,7 +192,7 @@ bool roadVehicle(uint64_t key) {
     return s_ok;
 }
 void downforce(const Vehicle& v) {
-    const float grip = std::min(5.f, std::max(vtuner::grip(v), g_grip));  // Handling Tuner 的 Grip 与本地 extra 层取较高者
+    const float grip = std::min(5.f, (g_grip>1.f?std::max(vtuner::grip(v), g_grip):vtuner::grip(v)));  // Handling Tuner 的 Grip 与本地 extra 层取较高者
     if (grip <= 1.01f) { g_gripMs = -1; return; }
     const int ms = MISC::GET_GAME_TIMER();
     const int step = g_gripMs < 0 ? 0 : ms - g_gripMs;
@@ -1239,9 +1239,9 @@ int buildOptions() {
     int id = ui::create("Vehicle", "vehicle_options");
     const int drivetrain = drive::buildMenu();
     const int speedo = speedometer::buildMenu();
-    const int shop = vshop::buildMenu();
-    const int wheels = vshop::wheelsMenu();
     g_vehiclePage = id;
+    const int shop = upstreamshop::buildMenu();
+    const int wheels = upstreamshop::wheelsMenu();
     const int saved = vsaved::buildMenu();
     const int autoDrive = vautodrive::buildMenu();
     const int perfM = g_performancePage = ui::create("Performance", "vehicle_performance");
@@ -1296,15 +1296,11 @@ int buildOptions() {
         })
         .action("Mod Shop Anywhere", "The game's own mod shop menu on the car you sit in, right where you are.", [] {}).soon()
         .link("Mod Shop", shop, "Every slot and part the game lists for the vehicle you're in: engine, brakes, body "
-              "kit, rims, liveries, lights... Random Look and Back to Stock too.")
+              "kit, rims, liveries, lights... Full Upgrade, Random Look and Back to Stock too.")
         .markNew("0.11.1")
-        // 用户要求：把“全车升级”和“真实改装店”入口放到载具页（Vehicle）这一页。
-        .action(i18n::tr("Full Upgrade"), i18n::tr("Raise this vehicle's compatible performance parts to their top tier, keeping ride height; Back to Stock can undo it."), [] {
-            if (game::exists(game::vehicle())) vshop::fullUpgrade();
-        })
-        .link(i18n::tr("Real Mod Shop"), vshop::shopPage(), i18n::tr("Pick a real in-game mod shop, move the vehicle to its service area and wait for the game's own mod shop menu."))
         .link("Wheels & Tires", wheels, "Rims, tires, wheel size, width, camber, ride height, tire grip and more; "
               "Bulletproof Tires.")
+        .markNew("0.11.1")
         .link("Saved Vehicles", saved, "Save the vehicle you're in exactly as it is (paint, parts, wheels...) and "
               "spawn it again any time. 10 slots, up to 200.")
         .val([] { return vsaved::usedText(); })
@@ -1327,8 +1323,6 @@ int buildOptions() {
         .link("Speedometer", speedo, "Your vehicle's speed on screen: units, position, peak speed and an accuracy check. Drivetrain & "
               "Sound's tachometer takes its place while it shows.")
         .val([] { return i18n::tr(speedometer::enabled() ? "On" : "Off"); })
-        .link("Vehicle Rating", vshop::statsPage(), "The game's own five vehicle rating bars and road/off-road scores out of 1000, on a page of its own. Its overlay shows in the bottom-right while this Vehicle page is open (on by default; set it on the rating page).")
-        .val([] { return i18n::tr(vshop::ratingHudOn() ? "On" : "Off"); })
         .action("Delete Current Vehicle", "Removes the vehicle you're in (you're put on foot first).", [] {
             Vehicle v = needVehicle();
             if (!v.valid()) return;
@@ -1380,6 +1374,13 @@ int buildOptions() {
         .markNew("0.11.0")
         .real("Vehicle Jump Height", &g_vjumpHeight, 1.0f, 10.0f, 0.5f, "%.1f m", "How high Vehicle Jump lifts the vehicle, in "
               "metres (3 m clears a car).")
+        .markNew("0.11.0")
+        .action("Vehicle Jump Key", "The key that makes your vehicle hop. Press this, then a key, or hold one pad "
+                "button and press another. Esc: no key. Right clears it.",
+                [] { settingsm::rebindHotkey(ui::Hotkey::VehicleJump); })
+        .val([] { return settingsm::hotkeyValue(ui::Hotkey::VehicleJump); })
+        .right([] { settingsm::clearHotkey(ui::Hotkey::VehicleJump); }, "Clear Hotkey")
+        .setsHotkey(ui::Hotkey::VehicleJump)
         .markNew("0.11.0");
     ui::get(protM)
         .toggle("Indestructible", &g_god, "Your vehicle can't be damaged and its tyres can't burst.", [] {
@@ -1431,6 +1432,7 @@ void tick(double now) {
     vfuel::tick(now);
     vautodrive::tick(now);
     vcustom::tick(now);
+    upstreamshop::tick(now);
     vshop::tick(now);
     // A vehicle that sinks through the ground in its first second is put back where it was made, once.
     for (size_t i = 0; i < g_watch.size();) {

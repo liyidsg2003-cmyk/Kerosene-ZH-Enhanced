@@ -83,6 +83,7 @@ inline uint32_t colored(uint32_t base, Tone t) {
 #include "row_step.h"
 #if defined(_WIN32) && defined(_MSC_VER)
 #include <xinput.h>  // 0.14.2 (#335): the pad tap thread's XINPUT_STATE (no import: looked up by ordinal)
+#include <imm.h>     // HIMC / IACE_DEFAULT for the IME context a text box needs (imm32 is looked up dynamically)
 #endif
 #include "toast_layout.h"
 #include <atomic>
@@ -3330,6 +3331,15 @@ struct TextEntry {
     double repNext = 0;
     double repSince = 0;         // 0.13.1: when it was pressed (a repeat stops after kRepeatMost: a stuck key, #260)
 } g_text;
+// IME (input method) state for a text box. The game window is created by SDL3 without a text-input context, so
+// ImmGetContext() is null until an input method is attached: without this no Chinese (or any IME) text can be composed.
+// Attach the default IME context while a text box is open (and remove it again if it was ours on close), and keep the
+// key path quiet while the IME is composing (ViceHook still sees the physical keys and would otherwise type the pinyin
+// letters, Backspace or Enter into the box as if they were plain text).
+std::atomic<bool> g_imeComposing{false};
+std::atomic<uint32_t> g_imeEndedAt{0};
+void imeEnsure();
+void imeRelease();
 // Characters from the game window's WM_CHAR / WM_UNICHAR messages (real text, including IME / Chinese).  The
 // keyboard-handler path only gives virtual keys and keyToText, which is empty for IME text; keeping this queue
 // lets a text box receive what Windows actually typed.  Guarded by a mutex: the messages arrive on the window thread.
@@ -3546,6 +3556,7 @@ bool clearAll() {
 
 // Ends the typing (no callback here): what's held now is kept from the game until it's let go.
 void endTyping() {
+    imeRelease();
     charQueueClear();
     g_text.active = false;
     g_text.live = false;
@@ -3625,16 +3636,25 @@ KeyResult textKey(int vk, bool repeat, bool shift, bool ctrl, bool alt, const st
 // their timestamps (same millisecond: key press first, then its WM_CHAR), then the held key repeats.
 void textInputFrame(double now) {
     if (!g_text.active) return;
+    if (g_imeComposing.load(std::memory_order_relaxed)) { g_text.repVk = 0; return; }  // the IME owns the keys and text
     const bool shift = g_down[VK_SHIFT] || g_down[VK_LSHIFT] || g_down[VK_RSHIFT];
     const bool ctrl = g_down[VK_CONTROL] || g_down[VK_LCONTROL] || g_down[VK_RCONTROL];
     const bool alt = g_down[VK_MENU] || g_down[VK_LMENU] || g_down[VK_RMENU];
     bool changed = false;
     KeyResult end = KeyResult::None;
+    const bool composing = g_imeComposing.load(std::memory_order_relaxed);
+    const uint32_t endedAt = g_imeEndedAt.load(std::memory_order_relaxed);
+    const bool justCommitted = !composing && endedAt != 0 && uint32_t(GetTickCount() - endedAt) < 120u;
     const std::deque<textqueue::CharEvent> queued = charQueueTake();
     // Virtual-key presses this frame, with their Windows message time where known.
+    // While the IME is composing, the keys belong to the IME: the pinyin letters, Space (pick a candidate), Backspace,
+    // Enter and Esc must not be typed or acted on by the box; the composed text arrives through the message queue.
+    // A key that ended the composition (Enter / Esc / Backspace / Space) arrives a moment after WM_IME_ENDCOMPOSITION and
+    // is swallowed so committing a candidate does not also close the box or delete a character.
     std::vector<textqueue::KeyPress> keys;
-    for (int vk = 1; vk < 256; ++vk) {
+    for (int vk = 1; vk < 256 && !composing; ++vk) {
         if (!g_pressedNow[vk]) continue;
+        if (justCommitted && (vk == VK_RETURN || vk == VK_ESCAPE || vk == VK_BACK || vk == VK_SPACE)) continue;
         // Use the window message time/scan code only when it belongs to this press (seen within 250 ms);
         // stale values from an earlier press fall back to the press time and scan 0.
         const bool fresh = textqueue::freshMessageTime(GetTickCount(), g_keyMsgTime[vk], 250);
@@ -3694,6 +3714,7 @@ void textInputFrame(double now) {
     }
     // The held key repeats (one that was let go stops; a press of it this frame has just been handled).
     const int rv = g_text.repVk;
+    if (composing || justCommitted) g_text.repVk = 0;
     if (end == KeyResult::None && rv) {
         if (!g_down[rv] || !repeatable(rv, ctrl) || g_keyStale[rv]) {
             g_text.repVk = 0;
@@ -3821,10 +3842,14 @@ LRESULT CALLBACK guardProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         }
         if (mode != 0) return 0;
         break;
-    case WM_IME_STARTCOMPOSITION: case WM_IME_ENDCOMPOSITION:
+    case WM_IME_STARTCOMPOSITION:
+        // The IME started composing: the key path stands down until WM_IME_ENDCOMPOSITION.
+        if (mode == 1) g_imeComposing = true;
+        break;
+    case WM_IME_ENDCOMPOSITION:
         // Let the default window procedure set up / tear down the IME composition window while typing;
         // the keys themselves stay blocked from the game.
-        if (mode == 1 || mode == 2) break;
+        if (mode == 1 && g_imeComposing.exchange(false)) g_imeEndedAt = GetTickCount();
         break;
     case WM_IME_COMPOSITION:
         if (mode == 1) {
@@ -3849,9 +3874,9 @@ LRESULT CALLBACK guardProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
                     }
                 }
             }
-            // Keep the result captured above and suppress the default procedure's WM_CHAR translation,
-            // otherwise the same result would be queued twice.
-            return 0;
+            // Recorded above; still hand the message to the default procedure so the IME can draw its composition and
+            // candidate window. Its resulting WM_CHAR / WM_IME_CHAR echo is deduplicated by the queue (isDuplicate).
+            break;
         }
         if (mode != 0) return 0;
         break;
@@ -3917,6 +3942,49 @@ HWND keyWindow() {
     }
     return fg;
 }
+// ---- IME context while a text box is open ----------------------------------------------------------------
+// SDL3 creates the game window without a text-input (IME) context and Vodka never calls SDL_StartTextInput, so
+// ImmGetContext() is null and the input method cannot compose Chinese. Attach the default context (IACE_DEFAULT only
+// sets one if the window has none) while typing; on close remove only a context we attached.
+using ImmGetContextFn = HIMC (WINAPI*)(HWND);
+using ImmReleaseContextFn = BOOL (WINAPI*)(HWND, HIMC);
+using ImmAssociateContextFn = HIMC (WINAPI*)(HWND, HIMC);
+using ImmAssociateContextExFn = BOOL (WINAPI*)(HWND, HIMC, DWORD);
+HMODULE imeModule() {
+    static HMODULE m = LoadLibraryW(L"imm32.dll");
+    return m;
+}
+template <class Fn>
+Fn imeProc(const char* name) {
+    HMODULE m = imeModule();
+    return m ? reinterpret_cast<Fn>(reinterpret_cast<void*>(GetProcAddress(m, name))) : nullptr;
+}
+std::atomic<uintptr_t> g_imeHwnd{0};
+std::atomic<bool> g_imeOurs{false};
+void imeEnsure() {
+    HWND w = keyWindow();
+    if (!w) return;
+    if (g_imeOurs.load(std::memory_order_relaxed) && g_imeHwnd.load(std::memory_order_relaxed) != reinterpret_cast<uintptr_t>(w))
+        imeRelease();  // the focused window changed: return the old one to SDL's state first
+    auto getCtx = imeProc<ImmGetContextFn>("ImmGetContext");
+    auto relCtx = imeProc<ImmReleaseContextFn>("ImmReleaseContext");
+    auto assocEx = imeProc<ImmAssociateContextExFn>("ImmAssociateContextEx");
+    if (!getCtx || !relCtx || !assocEx) return;
+    HIMC ctx = getCtx(w);
+    if (ctx) { relCtx(w, ctx); return; }  // already has one (another overlay, or one we attached): leave it alone
+    if (assocEx(w, nullptr, IACE_DEFAULT)) {
+        g_imeHwnd = reinterpret_cast<uintptr_t>(w);
+        g_imeOurs = true;
+        util::log("text input: IME context attached to window %p while typing", (void*)w);
+    }
+}
+void imeRelease() {
+    g_imeComposing = false;
+    if (!g_imeOurs.exchange(false)) return;
+    const HWND w = reinterpret_cast<HWND>(g_imeHwnd.exchange(0));
+    if (w && IsWindow(w))
+        if (auto assoc = imeProc<ImmAssociateContextFn>("ImmAssociateContext")) assoc(w, nullptr);
+}
 // Whose code an address is in, for the log: the module's file name.
 std::string moduleAt(uint64_t a) {
     HMODULE mod = nullptr;
@@ -3961,6 +4029,7 @@ void typingGuard(bool typing) {
     }
     if (typing) {
         guardAttach(keyWindow());
+        imeEnsure();  // also re-attaches if the focused game window changed while the box stayed open
         g_guardMode = 1;
         return;
     }
@@ -3977,6 +4046,8 @@ void guardShutdown() {
     g_guards.clear();
 }
 #else
+void imeEnsure() {}
+void imeRelease() {}
 void typingGuard(bool) {}
 void guardShutdown() {}
 #endif
@@ -3984,6 +4055,7 @@ void guardShutdown() {}
 
 void textInput(const std::string& prompt, const std::string& initial, std::function<void(const std::string&)> done) {
     charQueueClear();
+    imeEnsure();
     g_text = TextEntry{};
     g_text.active = true;
     g_text.prompt = i18n::tr(prompt);
@@ -3994,6 +4066,7 @@ void textInput(const std::string& prompt, const std::string& initial, std::funct
 void textInputLive(const std::string& initial, std::function<void(const std::string&)> onChange, std::function<void()> onEnter,
                    std::function<void()> onEnd) {
     charQueueClear();
+    imeEnsure();
     g_text = TextEntry{};
     g_text.active = g_text.live = true;
     g_text.value = initial;

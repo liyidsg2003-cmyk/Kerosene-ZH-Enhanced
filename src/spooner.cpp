@@ -2845,7 +2845,9 @@ int buildMenu() {
                 "A free camera with a crosshair. WASD fly, Space / Q up and down. Left click selects (hold to drag), "
                 "the wheel moves it nearer or farther, right click deselects.",
                 [] { if (g_want) ui::close(); })  // turned on here: close the menu so the camera, mouse and keys are the Spooner's at once
-        .info("Status", "Spooner Mode's hotkey is in brackets.", [] { return status() + " (" + modeKey() + ")"; });
+        .info("Status", "Spooner Mode's hotkey is in brackets.", [] { return status() + " (" + modeKey() + ")"; })
+        .link("Controls", g_controlsM, "Every key Spooner Mode uses.");
+    settingsm::hotkeyRow(ui::get(g_mainM), ui::Hotkey::Spooner, "Spooner Mode Hotkey");
     ui::get(g_mainM)
         .link("Spawn", g_spawnM, "Objects (objects.txt), vehicles and peds, at the crosshair.")
         .link("Selected", g_editM, "Exact position and rotation, freeze, collision, visibility, copy, delete.")

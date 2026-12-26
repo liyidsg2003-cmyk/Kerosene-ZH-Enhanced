@@ -92,6 +92,7 @@ void buildMenus() {
     const int playerM = player::buildMenu(wardrobeM, modelChangerM, animsM);
     const int weaponsM = weapons::buildMenu();
     const int vehicleM = vehicles::buildOptions();
+    const int enhancedShop = vshop::buildMenu();
     const int locs = locations::buildMenu();
     const int teleportM = bookmarks::buildMenu();
     const int vspawner = vehicles::buildSpawner();
@@ -131,6 +132,8 @@ void buildMenus() {
                 "For recording: while the menu is closed, Kerosene draws nothing on screen. Hotkey in Settings > "
                 "Hotkeys.")
         .noSave();  // always starts off, so a fresh game never hides the menu's notifications
+    settingsm::hotkeyRow(ui::get(creator), ui::Hotkey::CleanMode, "Clean Recording Hotkey");
+    settingsm::hotkeyRow(ui::get(creator), ui::Hotkey::Ghost, "Ghost Observer Hotkey");
     ui::get(home).rebuild = [=](ui::Menu& m) {
         // 0.13.0: Search All and Favorites at the top.
         m.link("Search All", searchM, "Find anything as you type: every option and page, plus vehicles, peds, "
@@ -146,6 +149,7 @@ void buildMenus() {
             .link("Weapons", weaponsM, "Every weapon by name, loadouts, infinite ammo, explosive rounds and gun modes.")
             .link("Vehicle", vehicleM, "Repair and flip, Auto Drive, mods (paint, presets, siren, nitrous), "
                   "performance, grip, vehicle jump, fuel and the speedometer.")
+            .link("独特的载具改装", enhancedShop, "随机外观、涂装与姿态，试装配件，查看车辆评分或前往游戏改装店。")
             .link("Teleport", teleportM, "The waypoint, Undo Last Teleport, 1,400+ named places, your saved locations, coordinates.")
             .link("Spawner", spawnerM, "Vehicles, peds and bodyguards, and anything by its hash.")
             .link("World", worldM, "Time and weather, clear the area, freeze traffic, riot mode, traffic and peds, gravity, "

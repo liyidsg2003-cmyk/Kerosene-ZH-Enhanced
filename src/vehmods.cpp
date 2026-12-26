@@ -331,9 +331,27 @@ int guardedList(uint32_t ecs, uint32_t slotHash, bool slots, uint32_t* out, int 
 bool readList(const Info& info, uint32_t slotHash, bool slots, std::vector<uint32_t>* out) {
     out->clear();
     if (!info.ecs || !listOk()) return false;
-    constexpr int kCap = 512;
+    // The game's livery list can exceed 512 items (real 1.0.2.1 logs: main layer 512, second
+    // layer 20/37). Grow the read buffer for a layer that overflows the default cap, bounded so
+    // a bad count can never allocate without limit; log the truncation if the bound is hit.
+    constexpr int kCap = 512, kMaxCap = 4096;
     uint32_t buf[kCap];
-    const int n = guardedList(info.ecs, slotHash, slots, buf, kCap);
+    int n = guardedList(info.ecs, slotHash, slots, buf, kCap);
+    if (n == kCap) {
+        std::vector<uint32_t> grown(kMaxCap);
+        const int full = guardedList(info.ecs, slotHash, slots, grown.data(), kMaxCap);
+        if (full < 0) {
+            g_listOk = -1;
+            util::log("vmods: the game's part list faulted: switched off for this session");
+            return false;
+        }
+        if (full > kCap) {
+            if (full >= kMaxCap)
+                util::log("vmods: part list slot %08X has %d items, truncated at the %d bound", slotHash, full, kMaxCap);
+            out->assign(grown.begin(), grown.begin() + full);
+            return true;
+        }
+    }
     if (n < 0) {
         g_listOk = -1;
         util::log("vmods: the game's part list faulted: switched off for this session");

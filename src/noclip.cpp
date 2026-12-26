@@ -296,6 +296,11 @@ void toggleRow(ui::Menu& m) {
             savePrefs();
             if (g_on) g_nextAlpha = 0;
         });
+    settingsm::hotkeyRow(m, ui::Hotkey::Noclip, "Noclip Hotkey");
+    settingsm::hotkeyRow(m, ui::Hotkey::NoclipFaster, "Noclip Faster Hotkey");
+    m.markNew("0.15.0");
+    settingsm::hotkeyRow(m, ui::Hotkey::NoclipSlower, "Noclip Slower Hotkey");
+    m.markNew("0.15.0");
 }
 
 void tick(double now, float dt) {

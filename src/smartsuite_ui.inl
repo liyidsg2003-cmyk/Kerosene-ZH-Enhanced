@@ -33,12 +33,72 @@ std::string itemLine(uint32_t slot, uint32_t item) {
 
 // ---- preview page: the single change list, with 应用 and 退出 ----
 int rollType=0;
+std::string rollKey;
+live::Pick rollPick(){
+    return live::pick(g_previewVehicle,rollKey,g_pendingWhat,[]{
+        for(auto& kv:g_previewBaseline)if(readSlot(g_previewVehicle,kv.first)!=kv.second){
+            util::notify("%s：原件变化，请重新抽取。",slotName(kv.first).c_str());return live::List{};
+        }
+        return g_pending;
+    });
+}
+void rollRows(ui::Menu& m,Vehicle v){
+    m.action("再换一套","按 A 随机下一套并立即试装。下移确认，直接返回或关菜单会取消。",[k=rollType]{
+        if(live::checking(game::vehicle())||hasPending(game::vehicle()))return util::notify("%s","正在核对已装配件，请稍后再抽。");
+        rework::reroll(k);
+    });
+    m.action("确认安装","保留当前试装，未生效的部位保留原件。",[]{
+        if(rollPick().confirmPage()){
+            rework::invalidateLiveRating();g_pending.clear();rollKey.clear();ui::pop();
+        }
+    }).val([]{return !rollKey.empty()&&live::trial.key==rollKey?"试装中":"未试装";});
+    if(g_pending.empty()){m.info("没有匹配项","检查本车支持的配件和锁定设置。");return;}
+    for(size_t i=0;i<g_pending.size();++i){
+        auto c=g_pending[i];
+        const auto slot=c.slot;
+        auto ids=std::make_shared<std::vector<uint32_t>>();
+        std::vector<std::string> labels;
+        int selected=-1;
+        auto pool=slot==kRims?rimChoices(v):listed(slot);
+        for(auto id:pool){
+            if(!id||!fitsModel(v,id))continue;
+            if(rollType==7&&rework::patternKind(id)!=1)continue;
+            auto d=smart::dataOf(id);
+            // An empty compare slot is unknown (not a conflict); only a different known slot blocks.
+            if(d&&d->slot&&d->slot!=slot)continue;
+            if(d&&!d->children.empty()&&!(slot==shopkit::finish&&shopkit::material(id,smart::dataOf)))continue;
+            if((rollType==1||rollType>=5)&&d&&!vshop_compare::isCosmeticOnly(*d))continue;
+            if(id==c.item)selected=int(ids->size());
+            ids->push_back(id);
+            labels.push_back(slot==shopkit::finish?rework::finishName(id):partName(id));
+        }
+        if(selected<0||ids->size()<2){m.info(slotName(slot),"本车没有其他可独立切换的选件。",[id=c.item]{return partName(id);});continue;}
+        auto pos=std::make_shared<int>(selected);
+        m.list(slotName(slot),pos.get(),labels,"左右单独调整这一项，其余试装保留。到上方确认安装。",[i,ids,pos,v,key=rollKey]{
+            if(key!=rollKey||i>=g_pending.size()||!rollPick().current()||game::vehicle()!=v)return;
+            auto old=g_pending[i].item;
+            auto restoreIndex=[&]{*pos=int(std::find(ids->begin(),ids->end(),old)-ids->begin());};
+            auto next=ids->at(size_t(*pos));
+            if(!rollPick().adjustPage(g_pending[i].slot,next)){
+                restoreIndex();util::notify("%s：此选件无法单独试装。",slotName(g_pending[i].slot).c_str());return;
+            }
+            g_pending[i].item=next;
+        }).noSave();
+    }
+    if(!g_styleNote.empty())m.info("说明",g_styleNote);
+    m.action("保存为方案…","保存当前选件列表，仍需确认才会安装。",[v]{
+        auto list=g_pending;ui::textInput("方案名称","",[v,list](const std::string& name){
+            if(game::vehicle()==v&&game::exists(v)&&!saveCurrentPlan(v,list,util::trim(name)))util::notify("%s","保存失败。");
+        });
+    });
+}
 void buildPreview(ui::Menu& m) {
     m.title = g_pendingWhat;
     const Vehicle v = game::vehicle();
     const bool same = game::exists(v) && g_previewVehicle == v && !vehsmart::previewStale(0, 0, g_previewModel, int64_t(game::modelOf(v)));
     if (!same) { m.info(T("车辆已变化", "Vehicle changed"), T("预览已失效。返回智能改装重新选择。", "This preview is stale. Go back and pick again.")); return; }
     if (!canRead(v)) { m.info(T("读不到本车配置", "Vehicle unreadable"), T("无法生成可核对的清单。", "Cannot build a verifiable list.")); return; }
+    if(rollType){rollRows(m,v);return;}
     // plan: a preview is discarded when its baseline changed (parts applied/undone elsewhere)
     bool baseChanged = false;
     for (const Change& ch : g_pending) {
@@ -67,7 +127,6 @@ void buildPreview(ui::Menu& m) {
         return;
     }
     const auto firstAction=m.items.size();
-    if(rollType)m.action("再换一套","重新生成预览，当前车辆不会改变。", [k=rollType]{rework::reroll(k);});
     if (!g_styleNote.empty()) {
         size_t start=0;
         while(start<g_styleNote.size()){
@@ -183,8 +242,14 @@ void buildPreview(ui::Menu& m) {
 
 void openPreview(const Vehicle& v, const std::vector<Change>& list, const std::string& what,int randomKind=0,bool direct=false,bool event=false) {
     if(v!=game::vehicle() || hasPending(v)){util::notify("%s","车辆已变化或正在安装，请稍后重新选择。");return;}
-    rollType=randomKind;
+    if(randomKind&&!apiParts())return util::notify("%s","当前宿主不支持可撤销试装。");
     if (!game::exists(v)) return;
+    const bool switching=randomKind&&ui::currentMenu()==g_preview&&live::trial.pinned();
+    if(switching&&(v!=g_previewVehicle||rollType!=randomKind||rollKey!=live::trial.key))return;
+    auto lastList=std::move(g_pending);
+    auto lastBase=g_previewBaseline;
+    auto lastKey=rollKey,lastWhat=g_pendingWhat;
+    rollType=randomKind;
     g_pending.clear();
     for(const auto& ch:lockFilter(list)){
         if(!listedFor(v,ch.slot,ch.item)||!fitsModel(v,ch.item)){g_styleNote+=" "+slotName(ch.slot)+"不适配，保留原件。";continue;}
@@ -212,6 +277,19 @@ void openPreview(const Vehicle& v, const std::vector<Change>& list, const std::s
     g_currentBaseAt = int(util::now());
     if(ui::currentMenu()!=g_preview)ui::push(g_preview);
     ui::get(g_preview).rebuild = buildPreview;
+    if(randomKind){
+        static unsigned sequence=0;
+        rollKey="roll/"+std::to_string(++sequence);
+        live::selectCar(v);
+        if(g_pending.empty()||!rollPick().preview(true)){
+            if(switching){
+                g_pending=std::move(lastList);g_previewBaseline=std::move(lastBase);
+                rollKey=lastKey;g_pendingWhat=lastWhat;
+                util::notify("%s","没有可切换的新搭配，保留当前试装。");return;
+            }
+            util::notify("%s","这套没有可试装的变化，请再换一套。");
+        }
+    }
     ui::refresh();
 }
 

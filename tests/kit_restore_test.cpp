@@ -1,6 +1,8 @@
 #include "vehgeom.h"
 #include <fstream>
 #include "shop_kit.h"
+#include "shop_shuffle.h"
+#include "paint_cleanup.h"
 #include <cassert>
 #include <map>
 #include <set>
@@ -21,9 +23,10 @@ namespace game{int vehicle(){return veh;}bool exists(int v){return v>0;}int mode
 map<int,map<uint32_t,int64_t>> dataNow;
 map<uint32_t,uint32_t> slotFor;
 uint32_t failId=0;
+vector<uint32_t> writes;
 struct Api{
- bool add(int v,uint32_t id){if(id==failId)return false;dataNow[v][slotFor.at(id)]=id;return true;}
- bool remove(int v,uint32_t id){dataNow[v][slotFor.at(id)]=0;return true;}
+ bool add(int v,uint32_t id){if(id==failId)return false;writes.push_back(id);dataNow[v][slotFor.at(id)]=id;return true;}
+ bool remove(int v,uint32_t id){writes.push_back(0);dataNow[v][slotFor.at(id)]=0;return true;}
 } testApi;
 Api& api(){return testApi;}
 bool apiParts(){return true;}
@@ -106,6 +109,122 @@ for(auto id:ids){
    dataNow[1][child.first]=child.second;
  }
  item.fn();done();assert(dataNow[1]==prior);leave();
+}
+{
+ using namespace shufflelook;
+ for(int m:{Paint,Accessories,Everything,Stripes,Colours,Finish}){
+    for(auto slot:{0x1324C9DAu,0x03BC4FB4u,0xCF237743u,0x3A25339Au,0x46E7A30Fu})
+        assert(!accepts(m,slot,0,false));
+    assert(!accepts(m,0xE03DFE17u,1,false));
+ }
+ assert(accepts(Paint,shopkit::finish,3,false)&&accepts(Paint,0x5A3D8325u,3,true));
+ assert(accepts(Stripes,0x805D8F10u,3,false)&&accepts(Stripes,0x46268FEEu,3,false));
+ assert(accepts(Everything,0x659DA09Bu,1,false)&&!accepts(Paint,0x659DA09Bu,1,false));
+ assert(!accepts(Accessories,shopkit::finish,3,false));
+ slotFor[101]=0x805D8F10u;slotFor[102]=0x805D8F10u;
+ dataNow[1]=orig;dataNow[1][0x805D8F10u]=101;auto prior=dataNow[1];
+ ui::Item mixed{pick(1,"mixed","mixed",[]{return List{{shopkit::finish,0x4810C070u},{0x805D8F10u,102}};})};
+ focus(mixed);assert(read(0x805D8F10u)==102);assert(shopkit::installed(shopkit::finish,0x4810C070u,0,smart::dataOf,read));
+ leave();assert(dataNow[1]==prior);focus(mixed);mixed.fn();done();mixed.fn();done();leave();assert(dataNow[1]==prior);
+ cout<<"PASS shuffle filters, simultaneous livery and material preview/undo"<<endl;
+}
+{
+ dataNow[1]={{1,11},{2,0}};
+ ui::Item row{};focus(row);
+ auto first=pick(1,"roll/1","pair",[]{return List{{1,12},{2,21}};});
+ assert(first.preview(true));focus(row);check(12,21);
+ assert(first.adjustPage(1,14));check(14,21);
+ assert(first.adjustPage(2,22));check(14,22);
+ assert(!first.adjustPage(1,22));check(14,22);
+ assert(cancel());check(11);
+ auto second=pick(1,"roll/2","second",[]{return List{{1,13},{2,22}};});
+ assert(second.preview(true));focus(row);check(13,22);
+ dataNow[1][2]=0;
+ assert(second.confirmPage());leave();done();check(13,0);
+ assert(g_undo.slots.at(1)==11&&!g_undo.slots.count(2));
+ assert(first.preview(true));dataNow[1][1]=0;leave();check(13);
+ assert(first.preview(true));dataNow[1][1]=14;assert(!first.confirmPage());leave();check(14);
+ focus(row);assert(checking(1));focus(row);assert(!checking(1));check(14);
+ for(int i=0;i<100;++i){
+    auto lim=shufflelook::budget(shufflelook::Everything,i,i,i);
+    int decals=0,groups=0,body=0;
+    for(int j=0;j<20;++j){
+        decals+=lim.take(0xCA4AD6F8u,3,false);
+        groups+=lim.take(0x805D8F10u,3,false);
+        body+=lim.take(0x659DA09Bu,1,false);
+    }
+    assert(decals<=2&&groups<=2&&body>=2&&body<=5);
+ }
+ cout<<"PASS pinned roll, reroll, partial confirmation, empty-slot recovery, conflict, density"<<endl;
+}
+{
+ ui::Item row{};focus(row);
+ dataNow[1]={{1,11},{2,0}};
+ auto a=pick(1,"roll/a","a",[]{return List{{1,12},{2,21}};});
+ auto b=pick(1,"roll/b","b",[]{return List{{1,13},{2,21}};});
+ auto c=pick(1,"roll/c","c",[]{return List{{1,14}};});
+ assert(a.preview(true));writes.clear();
+ assert(b.preview(true));check(13,21);assert(writes==vector<uint32_t>{13});
+ assert(trial.before.at(1)==11&&trial.before.at(2)==0);
+ writes.clear();assert(c.preview(true));check(14);assert(writes==vector<uint32_t>({14,0}));
+ leave();check(11);assert(a.preview(true));assert(b.preview(true));
+ assert(b.confirmPage());done();leave();check(13,21);
+ assert(g_undo.slots.at(1)==11&&g_undo.slots.at(2)==0);
+ dataNow[1]={{1,11},{2,0}};
+ assert(a.preview(true));failId=22;
+ auto bad=pick(1,"roll/fail","fail",[]{return List{{1,14},{2,22}};});
+ assert(!bad.preview(true));check(12,21);assert(trial.key=="roll/a");failId=0;
+ leave();check(11);
+ auto clean=pick(1,"clean/test","paint",[]{return List{{1,0,true}};});
+ assert(clean.preview(true));check(0);clean.commit();done();leave();
+ assert(g_undo.slots.at(1)==11&&g_undo.appliedTo.at(1)==0);
+ cout<<"PASS direct roll without stock writes, skipped unchanged, rollback, exit, confirm, paint removal"<<endl;
+}
+{
+ using namespace paintclean;
+ for(auto k:{Art,Layers,First,Second,Stripes,Stickers,Pearl,Material,Effects,Original,FlipOnly,PearlOnly}){
+    for(auto s:{0x1324C9DAu,0x03BC4FB4u,0x5FBD8E4Du,0xCF237743u})assert(!includes(k,s,true));
+ }
+ assert(includes(First,first,true)&&!includes(First,second,true));
+ assert(includes(Stripes,first,true)&&!includes(Stripes,first,false));
+ assert(includes(Art,second,false)&&includes(Art,0xCA4AD6F8u,false));
+ assert(!includes(Art,0x5A3D8325u,false)&&!includes(Material,first,true));
+ assert(includes(Pearl,0x5A3D8325u,false)&&!includes(Pearl,0xC22B0BD3u,false));
+ assert(desired(Original,0xFDB508CBu,123,-1)==123&&desired(Original,0xFDB508CBu,123,456)==456);
+ assert(desired(Original,first,123,456)==0);
+ for(auto id:knownFinishes){
+    assert(shopkit::material(id,smart::dataOf));
+    auto kind=id==pearlFinish?PearlOnly:FlipOnly;
+    assert(isFlip(id)==(kind==FlipOnly));
+    assert(protect(id,kind==FlipOnly,kind==PearlOnly));
+    assert(!protect(id,kind!=FlipOnly,kind!=PearlOnly));
+    dataNow[1]=orig;
+    for(auto child:smart::dataOf(id)->children)dataNow[1][child.first]=child.second;
+    dataNow[1][first]=101;dataNow[1][0x5A3D8325u]=987;
+    auto base=dataNow[1];
+    List changes;
+    assert(!detach(kind==FlipOnly?PearlOnly:FlipOnly,id,smart::dataOf,read,changes)&&changes.empty());
+    assert(detach(kind,id,smart::dataOf,read,changes)&&changes.size()==3);
+    auto clear=pick(1,"clean/flip","flip",[changes]{return changes;});
+    writes.clear();assert(clear.preview(true));
+    if(kind==FlipOnly){
+        assert(shopkit::installed(shopkit::finish,gloss,0,smart::dataOf,read));
+        assert(writes.size()==3&&find(writes.begin(),writes.end(),0u)==writes.end());
+    }else{
+        assert(writes==vector<uint32_t>({0,0,0}));
+        for(auto child:smart::dataOf(id)->children)assert(read(child.first)==0);
+    }
+    assert(read(first)==101&&read(0x5A3D8325u)==987);
+    leave();assert(dataNow[1]==base);
+    dataNow[1][shopkit::finish]=id;changes.clear();
+    assert(detach(kind,id,smart::dataOf,read,changes)&&changes.size()==1);
+    auto target=kind==FlipOnly?gloss:0u;
+    assert(changes.front().item==target);
+    auto direct=pick(1,"clean/direct","direct",[changes]{return changes;});
+    assert(direct.preview(true));assert(read(shopkit::finish)==target);
+    leave();assert(read(shopkit::finish)==id);
+ }
+ cout<<"PASS cleanup masks, all flip variants to plain Gloss, direct and expanded material, pearl protection, rollback"<<endl;
 }
 dataNow[1]=orig;failId=0xCF8F7112u;
 ui::Item fail{pick(1,"fail","fail",[]{return List{{shopkit::finish,0x4810C070u}};})};

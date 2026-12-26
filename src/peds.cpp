@@ -824,6 +824,13 @@ int buildMenu() {
         .action("Check", "Compares the ped you play with your story character and writes the differences to "
                 "ViceHook.log (\"as player check\"). Send that line with a report.",
                 [] { util::notify("%s", asplayer::compare().c_str()); })
+        .markNew("0.11.0")
+        .action("Restore Character Key", "A key for Restore Original Character. Press this, then a key, or hold one "
+                "pad button and press another. Esc: no key. Right clears it.",
+                [] { settingsm::rebindHotkey(ui::Hotkey::RestoreCharacter); })
+        .val([] { return settingsm::hotkeyValue(ui::Hotkey::RestoreCharacter); })
+        .right([] { settingsm::clearHotkey(ui::Hotkey::RestoreCharacter); }, "Clear Hotkey")
+        .setsHotkey(ui::Hotkey::RestoreCharacter)
         .markNew("0.11.0");
 
     auto fillCategories = [](ui::Menu& m, bool spawn) {

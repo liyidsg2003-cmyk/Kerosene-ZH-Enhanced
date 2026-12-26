@@ -170,9 +170,11 @@ std::atomic<int> g_notifySeen{0};
 std::atomic<bool> g_dbRegTried{false};
 std::atomic<bool> g_dbRegOk{false};
 std::atomic<int> g_dbRegSeen{0};
+std::atomic<bool> g_dbUnregOk{false};
 void onDbNativeRegister(uint64_t id, const uint64_t* args, int argc, const uint64_t* ret) {
     (void)id; (void)ret;
     if (argc < 1 || !args) return;
+    if (g_dbUnregOk.load()) rework::livecap::incar::registered(args, argc);
     if (uint32_t(args[0]) == kShopControllerMenu) {
         g_nativeShopOpened.store(true, std::memory_order_relaxed);
         g_dbRegSeen.fetch_add(1, std::memory_order_relaxed);
@@ -247,9 +249,13 @@ void ensureScriptWatch() {
         static int s_attempts = 0;
         ++s_attempts;
         const auto watch = vhx::calls().nativeWatch;  // 只要动态查到函数指针就用，不绑定电话特性组（nativeWatch 在 PhoneScreens 组）
-        const bool ok = watch && watch(0xA6F162820AC173A1ull, onDbNativeRegister) != FALSE;
+        bool unreg = g_dbUnregOk.load();
+        if (!unreg && watch) unreg = watch(0x74EC2C525D399F5Cull, rework::livecap::incar::unregistered) != FALSE;
+        g_dbUnregOk.store(unreg);
+        const bool ok = g_dbRegOk.load() || (watch && watch(0xA6F162820AC173A1ull, onDbNativeRegister) != FALSE);
+        util::log("rating: shared viewfinder watches register=%d unregister=%d", int(ok), int(unreg));
         if (ok) {
-            g_dbRegTried.store(true, std::memory_order_relaxed);
+            g_dbRegTried.store(unreg || s_attempts >= 3, std::memory_order_relaxed);
             g_dbRegOk.store(true, std::memory_order_relaxed);
             util::log("real shop: nativeWatch DATABINDING register object ok");
         } else if (s_attempts >= 3) {
@@ -268,6 +274,8 @@ void onDbRegister(uint32_t hash, const uint64_t* ptrRef) {
 
 bool ensureHook() {
     if (g_shopHookId) return true;
+    // Use the watcher or external owner before considering a legacy inline hook.
+    if (g_dbRegOk.load() || GetModuleHandleW(L"KeroseneShopWatch.asi")) return false;
     // hookInstall / getGameImage exist in newer ViceHook builds; the installed 0.x ViceHook here does not
     // export them, so resolve dynamically instead of importing them (a hard import would stop the ASI loading).
     static bool s_resolved = false;
@@ -331,7 +339,7 @@ void startShop(int i, bool teleport) {
     // Do not block on the native-menu hook: this ViceHook may not export hookInstall. Teleport always works;
     // the hook, when present, only adds the "native menu opened" confirmation.
     const bool hooked = ensureHook();
-    if (!hooked) util::log("real shop: native menu detection unavailable on this ViceHook; teleport still runs");
+    if (!hooked) util::log("real shop: using shared native watch and ShopWatch state when available");
     g_nativeShopOpened.store(false);
     g_shopReq = ShopRequest{};
     g_shopReq.index = i;
@@ -376,6 +384,7 @@ void shopTick(double now) {
             if (FILE* f = _wfopen(path.c_str(), L"rb")) {
                 int open = 0; unsigned seq = 0;
                 if (fscanf(f, "%d %u", &open, &seq) == 2) {
+                    rework::livecap::incar::shopOpen = open != 0;
                     if (!s_said) { s_said = true; util::log("real shop: KeroseneShopWatch.asi state present"); }
                     // seq grows on every shop_controller_menu registration: only a NEW seq is an "opened" event
                     // (open stays 1 while the menu is up, so using 'open' alone would fire on later requests).
@@ -440,8 +449,8 @@ void buildShop(ui::Menu& m) {
     const bool watchFile = GetFileAttributesW((util::moduleDir() + L"KeroseneShopWatch.state").c_str()) != INVALID_FILE_ATTRIBUTES;
     const bool dbOk = g_dbRegOk.load(std::memory_order_relaxed);
     m.info(zh ? "检测通道状态" : "Detection channels",
-           zh ? util::fmt("hookInstall: %s；DB注册原生: %s；UIEvents: %s；START_NEW_SCRIPT: %s；ShopWatch插件: %s。只有原生 shop_controller_menu 真正出现才报成功；通道不可用时仍可传送。",
-                          hookOk ? "可用" : "不可用", dbOk ? "可用" : (g_dbRegTried.load() ? "不可用" : "尝试中"),
+           zh ? util::fmt("备用钩子: %s；DB注册原生: %s；UIEvents: %s；START_NEW_SCRIPT: %s；ShopWatch插件: %s。只有原生 shop_controller_menu 真正出现才报成功；通道不可用时仍可传送。",
+                          hookOk ? "可用" : (dbOk || watchFile ? "无需启用" : "不可用"), dbOk ? "可用" : (g_dbRegTried.load() ? "不可用" : "尝试中"),
                           notifyOk ? "可用" : (g_notifyWatchTried.load() ? "不可用" : "尝试中"), startOk ? "可用" : "尝试中", watchFile ? "已检测到" : "未安装")
               : util::fmt("hookInstall: %s; DB register native: %s; UIEvents: %s; START_NEW_SCRIPT: %s; ShopWatch plugin: %s. Success only when shop_controller_menu really appears; teleport works regardless.",
                           hookOk ? "ok" : "unavailable", dbOk ? "ok" : (g_dbRegTried.load() ? "unavailable" : "trying"),

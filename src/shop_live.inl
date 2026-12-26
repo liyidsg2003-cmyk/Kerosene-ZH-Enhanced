@@ -6,6 +6,7 @@ struct Trial{
     Vehicle v{};int64_t model=0;
     Values before,after;
     std::string key,title;
+    bool pinned()const{return key.rfind("roll/",0)==0;}
     bool valid()const{return !key.empty()&&game::exists(v)&&int64_t(game::modelOf(v))==model;}
 };
 Trial trial;
@@ -36,7 +37,7 @@ bool restore(const Trial& t){
     for(auto& a:t.before){
         auto got=readSlot(t.v,a.first);
         if(got==a.second)continue;
-        if(got==t.after.at(a.first))write(t.v,a.first,got,a.second);
+        if(got==t.after.at(a.first)||(t.pinned()&&got==0&&a.second>0))write(t.v,a.first,got,a.second);
     }
     forgetNowParts();
     for(auto& a:t.before)if(readSlot(t.v,a.first)!=a.second){
@@ -55,7 +56,7 @@ void checkBack(double now){
         for(auto& kv:t.before){
             auto got=readSlot(t.v,kv.first),expected=t.after.at(kv.first);
             if(got==kv.second)continue;
-            if(it->pass==0&&got==expected&&!hasPending(t.v))
+            if(it->pass==0&&(got==expected||(t.pinned()&&got==0&&kv.second>0))&&!hasPending(t.v))
                 write(t.v,kv.first,got,kv.second);
             if(it->pass){
                 util::log("trial restore %s slot=%08X before=%08llX trial=%08llX read=%08llX",t.title.c_str(),kv.first,(unsigned long long)kv.second,(unsigned long long)expected,(unsigned long long)got);
@@ -94,6 +95,7 @@ struct Pick{
     Vehicle v;int64_t model;
     std::string key,title;
     std::function<List()> make;
+    std::function<void()> onConfirm;   // optional: runs once the confirmed change is written (e.g. tank protection)
     bool current()const{return game::exists(v)&&v==game::vehicle()&&int64_t(game::modelOf(v))==model;}
     bool preview(bool manual)const{
         if(!current()||!apiParts()||hasPending(v)||checking(v))return false;
@@ -101,7 +103,10 @@ struct Pick{
             if(matches(trial))return true;
             cancel();return false;
         }
-        if(!cancel())return false;
+        const bool replacing=trial.pinned()&&key.rfind("roll/",0)==0;
+        if(replacing){
+            if(!trial.valid()||trial.v!=v||trial.model!=model)return false;
+        }else if(!cancel())return false;
         auto list=make();
         if(list.empty()||lockFilter(list).size()!=list.size()){
             if(manual)util::notify("%s","未找到匹配的配件，或此部位已锁定。");
@@ -110,26 +115,111 @@ struct Pick{
         Trial t{v,model,{},{},key,title};
         forgetNowParts();
         for(auto& c:list){
-            if(!c.item||!listedFor(v,c.slot,c.item)||!fitsModel(v,c.item)||c.slot==0x975AC445u||c.slot==0xBCBDA116u)return false;
+            // 0.15 local: anyPart rows (cross-kit / catalog parts) preview through ViceHook's add too.
+            // item 0 is a removal trial: only when something is fitted in that slot.
+            if(c.slot==0x975AC445u||c.slot==0xBCBDA116u)return false;
+            if(c.item&&!c.anyPart&&(!listedFor(v,c.slot,c.item)||!fitsModel(v,c.item)))return false;
             auto old=readSlot(v,c.slot);
             if(old<0)return false;
-            if(c.slot==shopkit::finish&&shopkit::material(c.item,smart::dataOf)){
-                if(list.size()!=1||old!=0||g_locks.paint)return false;
+            if(!c.item&&old==0)return false;
+            if(c.item&&c.slot==shopkit::finish&&shopkit::material(c.item,smart::dataOf)&&
+               !(old>0&&key.rfind("clean/",0)==0&&c.anyPart)){
+                if(old!=0||g_locks.paint)return false;
                 // Apply the actual three material parts, so no synthetic parent
                 // enters the trial baseline, history, verification or undo.
                 for(auto child:smart::dataOf(c.item)->children){
                     auto before=readSlot(v,child.first);
-                    if(before<0)return false;
+                    if(before<0||t.after.count(child.first))return false;
                     t.before[child.first]=before;t.after[child.first]=child.second;
                 }
-            }else{t.before[c.slot]=old;t.after[c.slot]=c.item;}
+            }else{if(t.after.count(c.slot))return false;t.before[c.slot]=old;t.after[c.slot]=c.item;}
+        }
+        if(replacing){
+            // The prior preview stays on the vehicle. Only return parts absent
+            // from this roll, and retain the pre-page baseline for B and undo.
+            Trial delta{v,model,t.before,t.after,"roll/delta",title};
+            for(auto& a:trial.before){
+                const auto slot=a.first;
+                const auto got=readSlot(v,slot);
+                if(got<0||(got!=trial.after.at(slot)&&got!=a.second&&got!=0)){
+                    util::notify("%s：配置已变化，保留当前试装。",slotName(slot).c_str());return false;
+                }
+                delta.before[slot]=got;
+                if(!delta.after.count(slot))delta.after[slot]=a.second;
+                else t.before[slot]=a.second;
+            }
+            if(delta.before==delta.after)return false;
+            // Install replacements first, then retire previous-only slots.
+            for(int pass=0;pass<2;++pass)for(auto& a:delta.after){
+                if((a.second==0)!=(pass==1)||delta.before.at(a.first)==a.second)continue;
+                if(!write(v,a.first,delta.before.at(a.first),a.second)){
+                    restore(delta);
+                    util::notify("%s：切换失败，正在还原上一套。",slotName(a.first).c_str());return false;
+                }
+            }
+            trial=std::move(t);
+            return true;
         }
         if(t.before==t.after)return false;
         snapStock(v);
         for(auto& a:t.after)if(!write(v,a.first,t.before.at(a.first),a.second)){
-            restore(t);util::notify("%s","试装未成功，已尝试恢复。");return false;
+            if(t.pinned()&&readSlot(v,a.first)==t.before.at(a.first)){
+                util::log("roll: refused slot=%08X",a.first);
+                continue;
+            }
+            restore(t);util::notify("%s：试装失败，已尝试恢复。",slotName(a.first).c_str());return false;
         }
         trial=std::move(t);return true;
+    }
+    // A dial changes just its own parts. Do not unfit the whole outfit on every click.
+    bool adjustPage(uint32_t slot,uint32_t id)const{
+        if(!current()||trial.key!=key||!trial.pinned()||!trial.valid()||hasPending(v)||checking(v))return false;
+        if(!listedFor(v,slot,id)||!fitsModel(v,id)||lockFilter({{slot,id,false,""}}).empty())return false;
+        Trial delta{v,model,{},{},"dial",title};
+        if(slot==shopkit::finish&&shopkit::material(id,smart::dataOf)){
+            if(g_locks.paint)return false;
+            for(auto child:smart::dataOf(id)->children)delta.after[child.first]=child.second;
+        }else delta.after[slot]=id;
+        forgetNowParts();
+        for(auto& a:delta.after){
+            if(!trial.before.count(a.first))return false;
+            auto got=readSlot(v,a.first);
+            if(got<0||(got&&got!=trial.after.at(a.first)&&got!=trial.before.at(a.first)))return false;
+            delta.before[a.first]=got;
+        }
+        for(auto& a:delta.after)if(!write(v,a.first,delta.before.at(a.first),a.second)){
+            restore(delta);return false;
+        }
+        for(auto& a:delta.after)trial.after[a.first]=a.second;
+        return true;
+    }
+    // Keep a page preview in place when the cursor moves. Commit the existing
+    // values, never a freshly generated list or a second installation.
+    bool confirmPage()const{
+        if(!current()||trial.key!=key||!trial.pinned()||!trial.valid()||hasPending(v)||checking(v)){
+            util::notify("%s","当前没有可确认的试装，请重新抽取。");return false;
+        }
+        forgetNowParts();
+        auto accepted=trial;
+        int skipped=0;
+        for(auto& a:accepted.before){
+            auto got=readSlot(v,a.first);
+            if(got==accepted.after.at(a.first))continue;
+            util::log("roll: slot=%08X before=%08llX wanted=%08llX got=%08llX",a.first,(unsigned long long)a.second,(unsigned long long)accepted.after.at(a.first),(unsigned long long)got);
+            if(got==0&&a.second>0){
+                write(v,a.first,0,a.second);got=readSlot(v,a.first);
+            }
+            if(got!=a.second){
+                util::notify("%s：%s",slotName(a.first).c_str(),got<0?"读不到配件，暂时无法确认。":"配置发生变化，请左右重选这一项。");return false;
+            }
+            accepted.after[a.first]=a.second;++skipped;
+        }
+        if(accepted.before==accepted.after){util::notify("%s","本车未接受任何变化，请换一套。");return false;}
+        if(!matches(accepted)){util::notify("%s","联动配件仍在变化，请稍后确认。");return false;}
+        trial=std::move(accepted);
+        commit();
+        if(skipped)util::notify("保留了 %d 项未生效的原件，已确认其余试装。",skipped);
+        return true;
     }
     void operator()()const{
         if(!current())return;
@@ -150,6 +240,9 @@ struct Pick{
             util::notify("%s","已恢复上次确认的配置。");return;
         }
         if(!preview(true)){util::notify("%s","已是当前配置，或本车无法安全更换。");return;}
+        commit();
+    }
+    void commit()const{
         auto t=std::move(trial);trial={};slider=nullptr;
         resetSlider={};
         Snapshot snap;snap.v=v;snap.model=model;snap.valid=snap.readable=true;snap.what=title;
@@ -163,11 +256,12 @@ struct Pick{
             if(overlap)i=history.erase(i);else ++i;
         }
         history[key]=t;g_undo=snap;verify(t,false);suppress=hover=key;
-        util::notify("%s","已确认。再按 A 恢复上次配置。");
+        if(onConfirm)onConfirm();
+        util::notify("%s",t.key.rfind("clean/",0)==0?"正在核对漆面，可选择撤销上次移除。":t.pinned()?"已确认试装，正在核对。":"已确认。再按 A 恢复上次配置。");
     }
 };
-Pick pick(Vehicle v,std::string key,std::string title,std::function<List()> f){
-    return {v,int64_t(game::modelOf(v)),key,title,f};
+Pick pick(Vehicle v,std::string key,std::string title,std::function<List()> f,std::function<void()> confirmed={}){
+    return {v,int64_t(game::modelOf(v)),key,title,f,std::move(confirmed)};
 }
 const Pick* action(const ui::Item* row){
     if(!row)return nullptr;
@@ -177,6 +271,7 @@ const Pick* action(const ui::Item* row){
 void tick(double now){
     checkBack(now);
     selectCar(game::vehicle());
+    if(trial.pinned())return;
     auto row=ui::liveSelected();
     if(slider&&slider==row)return;
     const auto* p=action(row);

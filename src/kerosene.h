@@ -314,6 +314,9 @@ int statsPage();   // the vehicle rating page, linked from Vehicle like the Spee
 bool ratingHudOn();
 void drawRatingHud(bool tachometer);  // the optional vehicle-rating overlay (bottom-right, avoids the speedometer)
 void fullUpgrade(); // Full Upgrade, also linked from Vehicle
+int randomPage();
+void randomPaint();  // Vehicle: random colour scheme preview (A confirm, A restore)
+void randomStance(); // Vehicle: random stance preview (A confirm, A restore)
 void tick(double now);
 std::string slotName(uint32_t slot);
 std::string partName(uint32_t item);
@@ -334,6 +337,30 @@ bool named(uint32_t item);       // vehicle_parts.txt names it
 int fitByHash(uint32_t item);    // onto the vehicle you're in: 1 fitted (checked 0.4 s later), 0 not a part, -1 not in a vehicle
 std::vector<std::pair<uint32_t, std::string>> findParts(const std::string& text, size_t most);  // by name: every word
 }  // namespace vshop
+namespace upstreamshop {
+bool& tireProtection();
+int buildMenu();   // Vehicle > Mod Shop
+int wheelsMenu();  // Vehicle > Wheels & Tires
+void tick(double now);
+std::string slotName(uint32_t slot);
+std::string partName(uint32_t item);
+struct Kit { uint32_t kit = 0; std::string name; std::vector<uint32_t> presets; };
+const std::vector<Kit>& kitsOf(const std::string& model);  // a model's mod kits (its own first) and their presets
+std::vector<uint32_t> knownSlots();                        // every slot vehicle_parts.txt names
+int64_t readSlot(const Vehicle& v, uint32_t slot);         // the item in a slot (0 empty, -1 unknown)
+// The mod shop's fit: what's in the slot off, the item on (0: just off), checked 0.4 s later; anyPart: the game's add
+// routine first (no kit check), as a part the car's kit doesn't list needs. Fits between beginBatch and endBatch are
+// counted together ("Full Upgrade: 9 of 9 parts on").
+void fit(const Vehicle& v, uint32_t slot, uint32_t item, bool anyPart);
+void beginBatch(const std::string& what);
+void endBatch();
+void forgetCar();  // read the car's mod component again (after a preset changed its kit)
+// Spawn by Hash (0.12.0): a part by its item hash.
+uint32_t slotOf(uint32_t item);  // the slot the game puts it in (0: not a mod part, or unknown off build 1.0.2.1)
+bool named(uint32_t item);       // vehicle_parts.txt names it
+int fitByHash(uint32_t item);    // onto the vehicle you're in: 1 fitted (checked 0.4 s later), 0 not a part, -1 not in a vehicle
+std::vector<std::pair<uint32_t, std::string>> findParts(const std::string& text, size_t most);  // by name: every word
+}  // namespace upstreamshop
 // Saved Vehicles (vehsaved.cpp, 0.11.1): the vehicle you're in, 1:1 (model, kit, every slot's part, every part fitted),
 // in Kerosene\vehicles_saved.ini; 10 slots, 10 more at a time up to 200.
 namespace vsaved {

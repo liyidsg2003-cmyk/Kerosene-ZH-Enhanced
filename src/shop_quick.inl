@@ -1,5 +1,5 @@
 #include "shop_quick.h"
-int quickPage=-1,quickMode=0,quickFocus=-1;
+int allDialsPage=-1,quickPage=-1,quickMode=0,quickFocus=-1;
 struct Dial {const char* label;uint32_t all,front,rear;int field;const char* hint;};
 constexpr Dial dials[]={
     {"轮毂直径",0x39D5E253u,0xC603838Cu,0x8CBB1281u,1,"左小右大。改变轮圈大小，不换胎质。"},
@@ -30,7 +30,7 @@ bool axisFor(Vehicle v,const Dial& d,uint32_t slot,quickshop::Axis& a){
     }
     a.prepare(choices);return a.steps.size()>1;
 }
-void sliders(ui::Menu& m,bool focused=false,bool stance=false){
+void sliders(ui::Menu& m,bool focused=false,bool stance=false,bool all=false){
     init();auto v=game::vehicle();if(!game::exists(v))return;
     car(false);
     if(g_locks.suspension){m.info("尺寸已锁定","在姿态与车轮中解除悬挂锁。");return;}
@@ -40,7 +40,7 @@ void sliders(ui::Menu& m,bool focused=false,bool stance=false){
     for(int i=0;i<int(sizeof(dials)/sizeof(*dials));++i){
         if(focused&&i!=quickFocus)continue;
         auto d=dials[i];
-        if(!focused&&stance==(d.field>=1&&d.field<=3))continue;
+        if(!focused&&!all&&stance==(d.field>=1&&d.field<=3))continue;
         auto q=std::make_shared<quickshop::Scale>();
         quickshop::Axis a,b;
         if(quickMode==0){
@@ -81,12 +81,20 @@ void sliders(ui::Menu& m,bool focused=false,bool stance=false){
             live::slider=ui::liveSelected();live::resetSlider=[q]{q->pos=q->home;};
         }).noWrap().noSave().onEnter([q,v,model,name,focused,i,choose]{
             if(!game::exists(v)||game::vehicle()!=v||game::modelOf(v)!=model||hasPending(v)||g_locks.suspension)return;
-            if(q->pos==q->home){if(focused)ui::pop();else{quickFocus=i;ui::push(quickPage);}return;}
+            if(q->pos==q->home){
+                const auto prefix="geo"+std::to_string(i)+"/"+std::to_string(quickMode)+"/";
+                for(const auto& entry:live::history){
+                    if(entry.first.rfind(prefix,0)==0 && live::matches(entry.second)){
+                        auto undo=choose();undo.key=entry.first;undo();return;
+                    }
+                }
+                if(focused)ui::pop();else{quickFocus=i;ui::push(quickPage);}return;
+            }
             choose()();
-            if(focused&&hasPending(v))ui::pop();
+            // Keep the selected dial available for a second A after verification.
         }).desc([q,d]{
             return std::string(d.hint)+(q->axes.size()==2?" 前/后。":"")+
-              (q->pos==q->home?" 左右试装，A 进入或返回。":" A 应用，B 放弃。")+std::to_string(q->pos+1)+"/"+std::to_string(q->last+1);
+              (q->pos==q->home?" 左右试装，A 确认，再按 A 还原。":" A 应用，B 放弃。")+std::to_string(q->pos+1)+"/"+std::to_string(q->last+1);
         });
     }
     if(!count)m.info("暂无可调档位","试试切换调整范围，或到下方单件列表查看本车配件。");

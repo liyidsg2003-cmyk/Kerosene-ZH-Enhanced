@@ -517,8 +517,13 @@ void colourRows(ui::Menu& m,Vehicle v,uint32_t slot){
     if(!count)m.info("没有匹配的颜色","换个色系或选择全部。");
 }
 int stylePageId(){return g_stylePage;}
+int cleanupPage=-1;
+void cleanupLink(ui::Menu& m){
+    m.link("移除",cleanupPage,"选择涂装图层、条纹、贴纸、珠光或漆面材质，也可以回归原漆面。");
+}
 void buildPaint(ui::Menu& m){
     init();m.title="车漆与涂装";auto v=game::vehicle();if(!game::exists(v))return;car(false);
+    cleanupLink(m);
     for(auto s:{kPaintPrimary,kPaintSecondary,kPaintThird})if(!listed(s).empty())colourLink(m,v,s);
     m.info("选黑色后仍有别的颜色？","主色决定大面积底漆。副色只改局部，第三色可能改变反光。整车贴膜可盖住底漆，材质也会影响观感。");
     live::List dark;
@@ -599,7 +604,7 @@ std::string finishName(uint32_t id){
     case 0x4810C070u:return "拉丝金属";
     case 0x8F369D73u:return "纯色哑光";
     case 0x09E4B122u:return "纯色缎光";
-    case 0x0A79A368u:return "变色漆";
+    case 0x345D8DC9u:case 0x0A79A368u:return "变色漆";
     case 0x31CF0D5Cu:return "中粒闪粉";
     case 0x37A61856u:return "高级金属漆";
     case 0x5B2415C6u:return "大粒闪粉变色漆";
@@ -650,31 +655,134 @@ void buildPaintFinish(ui::Menu& m) {
     }
     if (!any) m.info("本车未列出独立材质/珠光槽", "可在“车漆与涂装”的当前配色和单色调色里选择已有漆色；本车没有单独的材质槽可以核对。");
 }
-int patternFilter=0,patternPage=-1;uint32_t patternSlot=0;
+int patternFilter=0,patternPage=-1;
+uint32_t patternSlot=0;
+#include "shop_shuffle.h"
+int stripeClass(uint32_t id){
+    return shufflelook::stripeClass(util::lower(rawName(id)),partName(id));
+}
 int patternKind(uint32_t id){
     auto name=util::lower(rawName(id));auto zh=partName(id);
-    if(name.find("stripe")!=std::string::npos||name.find("pinstrip")!=std::string::npos||zh.find("条纹")!=std::string::npos)return 1;
+    if(stripeClass(id))return 1;
     if(name.find("full wrap")!=std::string::npos||name.find("full body")!=std::string::npos||zh.find("全车贴膜")!=std::string::npos)return 2;
     return 3;
+}
+#include "paint_cleanup.h"
+bool protectFlip=false,protectPearl=false;
+uint32_t effectOnCar(Vehicle v){
+    auto parent=readSlot(v,shopkit::finish);
+    if(parent>0)return uint32_t(parent);
+    for(auto id:paintclean::knownFinishes)
+        if(kitInstalled(v,shopkit::finish,id,0))return id;
+    return 0;
+}
+void effectOptions(ui::Menu& m){
+    m.toggle("保留变色漆",&protectFlip,"随机搭配或批量清理时，保留当前随视角变色的漆面。仍可单独移除。").noSave();
+    m.toggle("保留珠光",&protectPearl,"随机或批量清理时，保留珠光材质和第三色。仍可单独移除。").noSave();
+}
+void cleanPaint(Vehicle v,uint64_t model,paintclean::Kind mode,const std::string& title){
+    if(!game::exists(v)||game::vehicle()!=v||uint64_t(game::modelOf(v))!=model)
+        return util::notify("%s","车辆已变化，请重新进入移除页面。");
+    if(stillFitting(v))return;
+    if(g_locks.paint)return util::notify("%s","请先解除车漆锁定。");
+    if(!apiParts())return util::notify("%s","当前无法读取本车的完整配件。");
+    forgetNowParts();
+    const auto& c=car(true);
+    const Stock* saved=stockOf(v,false);
+    std::set<uint32_t> candidates(c.slots.begin(),c.slots.end());
+    if(saved)for(auto& x:saved->items)candidates.insert(x.first);
+    std::vector<uint32_t> parts;
+    if(!allParts(v,&parts))return util::notify("%s","未读到本车零件，已保留当前漆面。");
+    for(auto id:parts)candidates.insert(partSlot(id));
+    live::List changes;
+    int skipped=0,kept=0;
+    const auto effect=effectOnCar(v);
+    const bool preserve=paintclean::protect(effect,protectFlip,protectPearl);
+    if(mode==paintclean::FlipOnly||mode==paintclean::PearlOnly){
+        if(mode==paintclean::FlipOnly&&paintclean::isFlip(effect)&&
+           (!listedFor(v,shopkit::finish,paintclean::gloss)||!fitsModel(v,paintclean::gloss)))
+            return util::notify("%s","本车没有可用的普通亮光漆，已保留原漆面。");
+        if(!paintclean::detach(mode,effect,smart::dataOf,[&](uint32_t slot){return readSlot(v,slot);},changes))
+            return util::notify("%s",mode==paintclean::FlipOnly?"未识别到完整的变色漆，已保留当前材质。":"未识别到完整的珠光材质，第三色可以单独清除。");
+    }
+    for(auto s:candidates){
+        if(preserve&&paintclean::surface(s))continue;
+        if(protectPearl&&mode!=paintclean::Pearl&&paintclean::pearl(s))continue;
+        if(!paintclean::includes(mode,s,true))continue;
+        auto old=readSlot(v,s);
+        if(old<0){++skipped;continue;}
+        if(mode==paintclean::Stripes&&(!old||patternKind(uint32_t(old))!=1))continue;
+        const int64_t initial=saved&&saved->items.count(s)?int64_t(saved->items.at(s)):-1;
+        auto to=paintclean::desired(mode,s,old,initial);
+        if(to==old)continue;
+        auto linked=[](int64_t id){
+            auto d=id>0?smart::dataOf(uint32_t(id)):nullptr;
+            return d&&!d->children.empty();
+        };
+        if(linked(old)||linked(to)||(to>0&&partSlot(uint32_t(to))!=s)){++skipped;continue;}
+        changes.push_back({s,uint32_t(to),true,title});
+        if(to>0)++kept;
+    }
+    if(changes.empty())return util::notify("%s",skipped?"没有可安全单独移除的项目，保留未识别或联动件。":"当前没有需要更改的项目。");
+    auto action=live::pick(v,"clean/"+std::to_string(int(mode)),"移除 · "+title,[changes]{return changes;});
+    live::selectCar(v);
+    if(!action.preview(true))return;
+    action.commit();invalidateLiveRating();clearColourCache();
+    util::log("paint cleanup: mode=%d changed=%zu restored=%d skipped=%d",int(mode),changes.size(),kept,skipped);
+    if(skipped)util::notify("已保留 %d 个未识别或联动部位。",skipped);
+}
+void buildCleanup(ui::Menu& m){
+    init();loadLocks();
+    const auto v=game::vehicle();
+    if(!game::exists(v)){m.info("不在车内","先坐进要调整的车辆。");return;}
+    auto add=[&](const char* name,paintclean::Kind kind,const char* desc){
+        m.action(name,desc,[v,model=uint64_t(game::modelOf(v)),kind,title=std::string(name)]{cleanPaint(v,model,kind,title);});
+    };
+    effectOptions(m);
+    add("移除变色漆",paintclean::FlipOnly,"换回普通亮光漆，去掉变色和闪粉，保留底色、第三色和图案。");
+    add("只移除珠光材质",paintclean::PearlOnly,"卸下珠光材质，保留主副色、第三色和图案。");
+    add("移除全部图案",paintclean::Art,"清除两层涂装、条纹和车身贴纸，保留底色、珠光和材质。");
+    add("移除两层涂装",paintclean::Layers,"同时卸下整车贴膜与第二层图案，保留局部贴纸。");
+    add("移除第一层涂装",paintclean::First,"只卸下主层涂装与贴膜。");
+    add("移除第二层涂装",paintclean::Second,"保留主层，只卸下第二层图案。");
+    add("只移除条纹",paintclean::Stripes,"仅卸下名称可识别为条纹的涂装层。");
+    add("移除车身贴纸",paintclean::Stickers,"卸下局部贴纸与窗贴，不动整车涂装。");
+    add("移除珠光与第三色",paintclean::Pearl,"清除第三色和对应配套效果，保留主副色。");
+    add("移除漆面材质",paintclean::Material,"清除金属、哑光、闪粉、镀铬等表面效果，保留漆色和图案。");
+    add("移除全部漆面效果",paintclean::Effects,"去掉珠光、第三色和材质效果，保留主副色、贴纸与涂装。");
+    add("回归原漆面",paintclean::Original,"移除车身图案，按本次会话首次改动前的记录恢复漆色和材质。无记录时保留现有底色并清除附加效果。");
+    m.action("撤销上次移除","恢复最后一次移除前的漆面，仅在尚未做其他改装时可用。",[v]{
+        if(v!=game::vehicle()||!g_undo.valid||g_undo.v!=v||g_undo.what.rfind("移除 · ",0)!=0)
+            return util::notify("%s","没有可撤销的移除操作。");
+        if(undoSmart()){invalidateLiveRating();clearColourCache();}
+    });
 }
 void liveryRows(ui::Menu& m,Vehicle v,uint32_t slot){
     auto cur=readSlot(v,slot);
     bool hasFull=false;
     for(auto id:listed(slot))if(patternKind(id)==2){hasFull=true;break;}
-    std::vector<std::string> filters={"全部","条纹","其他图案"};
+    std::vector<std::string> filters={"全部","条纹","双线条纹","其他图案"};
     if(hasFull)filters.push_back("全车覆盖");
     if(patternFilter>=int(filters.size()))patternFilter=0;
-    if(slot==0x805D8F10u||slot==0x46268FEEu)m.list("图案筛选",&patternFilter,filters,"左右切换。只有名称能确认覆盖范围的才单独归类。",[]{ui::refresh();}).noSave();
+    auto kindFilter=[](int kind){return kind==2?4:kind==3?3:1;};
+    if(slot==0x805D8F10u||slot==0x46268FEEu)
+        m.list("图案筛选",&patternFilter,filters,"左右切换。双线只列名称能确认是两条线的条纹；只有名称能确认覆盖范围的才单独归类。",[]{ui::refresh();}).noSave();
     int count=0;
     for(auto id:listed(slot)){
         auto kind=patternKind(id);
-        if((patternFilter&&patternFilter!=(kind==2?3:kind==3?2:1))||!fitsModel(v,id))continue;
+        const bool twin=kind==1&&stripeClass(id)==2;
+        const bool show=patternFilter==0||
+            (patternFilter==1&&kind==1)||(patternFilter==2&&twin)||
+            (patternFilter==kindFilter(kind)&&patternFilter>=3);
+        if(!show||!fitsModel(v,id))continue;
         ++count;
-        auto title=std::string(kind==1?"条纹 · ":kind==2?"全车 · ":"")+partName(id);
+        auto title=std::string(twin?"双线 · ":kind==1?"条纹 · ":kind==2?"全车 · ":"")+partName(id);
         auto* d=smart::dataOf(id);
         if(slot!=0x805D8F10u&&slot!=0x46268FEEu&&kind!=1)continue;
-        if(!d||!d->children.empty()||d->hasGrip()||d->hasHeight||d->hasGeo||cur<0||g_locks.paint){
-            m.info(title,"无法确认独立试装或车漆锁定，保持原样。");continue;
+        // Empty-slot or missing compare rows are unknown, not conflicts: the game's own listed
+        // parts and add call decide. Linked kits, performance fields and a paint lock stay blocked.
+        if(d&&(!d->children.empty()||!vshop_compare::isCosmeticOnly(*d))||cur<0||g_locks.paint){
+            m.info(title,"包含联动件、带性能参数或车漆已锁定，保持原样。");continue;
         }
         auto key="wrap"+std::to_string(id);
         m.action(title,"按实际车身效果判断覆盖范围。选中试装，A 确认，再按恢复，B 取消。",
@@ -686,19 +794,49 @@ void liveryRows(ui::Menu& m,Vehicle v,uint32_t slot){
         if(game::vehicle()==v&&!hasPending(v)&&readSlot(v,slot)==cur)fit(v,slot,0,false);
     });
 }
+// One read-only line per call, for the RSX red-hood question: base colours, layers, the hood
+// slot's fitted part and stickers. Nothing is changed; the caller repeats after a colour or
+// livery change and compares the read-back in ViceHook.log.
+void logPaintDiagnostics(Vehicle v){
+    if(!game::exists(v))return;
+    std::string line=util::fmt("paint diag: model=%s", models::vehicleName(game::modelOf(v)).c_str());
+    for(uint32_t s:{kPaintPrimary,kPaintSecondary,kPaintSecondaryAlt,kPaintThird,kPaintFourthActual,kPaintFifthActual,
+                    0x805D8F10u,0x46268FEEu,0x659DA09Bu,shopkit::finish,0x69916BD7u,0xACE68306u,0x7F520968u,0x05271C29u}){
+        const auto id=readSlot(v,s);
+        line+=util::fmt(" | %s=%s",slotName(s).c_str(),id<0?"ERR":id==0?"0":partName(uint32_t(id)).c_str());
+    }
+    util::log("%s",line.c_str());
+}
 void buildPaintDecal(ui::Menu& m){
     init();m.title="涂装、条纹与贴花";
+    auto v=game::vehicle();
     if(!game::exists(car(true).v))return;
+    // Every layer the game lists for this car gets a real row with its own stripes, including the
+    // second layer. The old page only linked a second layer when it had a separate slot entry.
+    for(auto s:{0x805D8F10u,0x46268FEEu}){
+        if(listed(s).empty()||g_locks.paint)continue;
+        auto name=s==0x805D8F10u?std::string("主层涂装与条纹"):std::string("第二层图案与条纹");
+        m.link(name,slotPageId(),s==0x805D8F10u?"可按全部、条纹、双线条纹或全车覆盖筛选。主层不一定覆盖全车。":"具体位置取决于车型；可按全部、条纹、双线条纹筛选。",[s]{g_slot=s;patternFilter=0;});
+    }
+    // Reversible layer-hide trials: A confirms the hide, A again restores, B cancels. The
+    // player's livery is never removed permanently from here.
+    if(!g_locks.paint){
+        auto layerOn=[v](uint32_t s){return readSlot(v,s)>0;};
+        const bool l1=layerOn(0x805D8F10u),l2=layerOn(0x46268FEEu);
+        if(l1)m.action("试装：只隐藏主层涂装","选中预览，A 确认后暂时卸下主层，看底色是否仍是红色；再按 A 还原，移开取消。不改第二层。",live::pick(v,"hide/l1","只隐藏主层涂装",[]{return live::List{{0x805D8F10u,0,false,"隐藏主层涂装"}};}));
+        if(l2)m.action("试装：只隐藏第二层涂装","选中预览，A 确认后暂时卸下第二层；再按 A 还原，移开取消。不改主层。",live::pick(v,"hide/l2","只隐藏第二层涂装",[]{return live::List{{0x46268FEEu,0,false,"隐藏第二层涂装"}};}));
+        if(l1&&l2)m.action("试装：同时隐藏两层涂装","选中预览，A 确认后暂时卸下两层，露出底色；再按 A 还原，移开取消。",live::pick(v,"hide/both","同时隐藏两层涂装",[]{return live::List{{0x805D8F10u,0,false,"隐藏主层涂装"},{0x46268FEEu,0,false,"隐藏第二层涂装"}};}));
+    }
+    m.action("记录漆面诊断（写日志）","把主副色、第三至第五色、两层涂装、前盖件和贴花的实际 ID 写入日志，用于查明前盖颜色由哪一层控制。",[v]{logPaintDiagnostics(v);util::notify("%s","漆面诊断已写入日志。");});
     for(auto slot:g_car.slots){
         if(slot==0x805D8F10u||slot==0x46268FEEu||isPaint(slot)||groupOf(slot)==0||groupOf(slot)==::vshop::kWheels)continue;
         int stripes=0;
-        for(auto id:listed(slot))if(patternKind(id)==1&&partSlot(id)==slot)++stripes;
+        for(auto id:listed(slot))if(patternKind(id)==1&&fitsModel(game::vehicle(),id))++stripes;
         if(stripes&&groupOf(slot)!=0&&groupOf(slot)!=::vshop::kWheels&&slot!=kWheelsSlot&&slot!=0xBCBDA116u)m.link("条纹 · "+slotName(slot),patternPage,"本车实际列出的条纹图案。可左右试装，A 确认，B 取消。",[slot]{patternSlot=slot;patternFilter=1;});
     }
-    for(auto s:{0x805D8F10u,0x46268FEEu,0xCA4AD6F8u,0x22C10B34u,0xB341236Fu,0x574AC2CDu,0x12E67559u,0x24976C6Bu,0x90F3C780u,0x9D8534A4u,0x9128A436u}){
+    for(auto s:{0xCA4AD6F8u,0x22C10B34u,0xB341236Fu,0x574AC2CDu,0x12E67559u,0x24976C6Bu,0x90F3C780u,0x9D8534A4u,0x9128A436u}){
         if(listed(s).empty())continue;
-        auto name=s==0x805D8F10u?std::string("主层涂装与条纹"):s==0x46268FEEu?std::string("第二层图案"):slotName(s);
-        m.link(name,slotPageId(),s==0x805D8F10u?"可按条纹或全车覆盖筛选。主层不一定覆盖全车。":"具体位置取决于车型，部分图案可叠加。",[s]{g_slot=s;patternFilter=0;});
+        m.link(slotName(s),slotPageId(),"具体位置取决于车型，部分图案可叠加。",[s]{g_slot=s;patternFilter=0;});
     }
     if(m.items.empty())m.info("暂无图案","本车没有列出兼容涂装。");
 }
@@ -827,16 +965,156 @@ void offer(Vehicle v,const std::string& title,const std::vector<Change>& list,co
     for(auto& n:notes){if(smartui::g_styleNote.size()>200){smartui::g_styleNote+=" 其他不可用项目也已保留。";break;}smartui::g_styleNote+=n;}
     smartui::openPreview(v,list,title,kind);
 }
+#include "shop_shuffle.h"
+// Pick a different item from each eligible native slot, independently of the style palettes.
+std::vector<Change> shuffleAppearance(Vehicle v,int mode){
+    using namespace shufflelook;
+    std::vector<Change> result;
+    auto allowance=budget(mode,rngPick(100),rngPick(100),rngPick(4));
+    // A protected flip/pearl finish is kept as a whole: random rolls never overwrite it, and
+    // no roll ever draws a flip/pearl candidate when its keep switch is on.
+    const bool finishProtected=paintclean::protect(effectOnCar(v),protectFlip,protectPearl);
+    // A candidate must be listed for this car's slot (listedFor), fit the model, not be the
+    // current part, carry no performance field and no linked kit. A compare-table row with an
+    // empty slot is unknown, not a conflict; only a non-zero slot that differs blocks.
+    auto eligible=[&](uint32_t s,uint32_t id){
+        if(!id||readSlot(v,s)==int64_t(id)||!fitsModel(v,id)||!listedFor(v,s,id))return false;
+        if(mode==Stripes&&patternKind(id)!=1)return false;
+        auto d=smart::dataOf(id);
+        if(d&&(d->slot&&d->slot!=s||!vshop_compare::isCosmeticOnly(*d)))return false;
+        if(!d&&partSlot(id)&&partSlot(id)!=s)return false;
+        if(d&&!d->children.empty()){
+            if(s!=shopkit::finish||readSlot(v,s)!=0||!shopkit::material(id,smart::dataOf)||kitInstalled(v,s,id,0))return false;
+            for(auto child:d->children)if(readSlot(v,child.first)<0)return false;
+        }
+        if(s==shopkit::finish){
+            if(protectFlip&&paintclean::isFlip(id))return false;
+            if(protectPearl&&id==paintclean::pearlFinish)return false;
+        }
+        return true;
+    };
+    auto candidates=[&](uint32_t s){
+        std::vector<uint32_t> out;
+        for(auto id:listed(s))if(eligible(s,id))out.push_back(id);
+        return out;
+    };
+    auto shuffled=[&](std::vector<uint32_t> in){
+        for(int i=int(in.size());i>1;--i)std::swap(in[i-1],in[rngPick(i)]);
+        return in;
+    };
+    auto addChoice=[&](uint32_t s,std::vector<uint32_t> pool){
+        if(pool.empty())return false;
+        const uint32_t id=pool[size_t(rngPick(int(pool.size())))];
+        result.push_back({s,id,false,s==shopkit::finish?finishName(id):partName(id)});
+        return true;
+    };
+    auto strikeTwin=[](uint32_t id){return stripeClass(id)==2;};
+    // Pick one pattern for a livery layer: twin stripes first when present (the requested focus),
+    // then any stripe, then any other pattern. All choices come from this car's listed parts.
+    auto addPattern=[&](uint32_t s,std::vector<uint32_t> all,bool preferTwin){
+        std::vector<uint32_t> stripes,twins;
+        for(auto id:all){
+            if(patternKind(id)!=1)continue;
+            stripes.push_back(id);
+            if(strikeTwin(id))twins.push_back(id);
+        }
+        if(preferTwin&&!twins.empty()&&(stripes.size()==all.size()||rngPick(100)<65))
+            return addChoice(s,twins);
+        if(!stripes.empty()&&(stripes.size()==all.size()||rngPick(100)<55))
+            return addChoice(s,stripes);
+        return addChoice(s,all);
+    };
+    // Livery layers are drawn separately: the main layer and the second layer each get their own
+    // chance, so cars whose stripes live on the second layer are no longer starved. Each layer
+    // consumes the same layer allowance as before (0..2), and other patterns keep their slots.
+    if(mode==Finish){
+        // "Random paint finish"/"random paint material": body colours plus the finish material, as
+        // the user intends. Locks and the keep-flip / keep-pearl switches still win. Rim livery,
+        // interior, pattern and sticker slots, engine, tyres and rims are untouched. The finish
+        // slot is skipped when the current finish is a protected flip/pearl material.
+        if(!g_locks.paint){
+            std::vector<uint32_t> colours={kPaintPrimary,listed(kPaintSecondary).empty()?kPaintSecondaryAlt:kPaintSecondary,kPaintThird,kPaintFourthActual,kPaintFifthActual};
+            for(uint32_t s:colours){
+                if(std::find(g_car.slots.begin(),g_car.slots.end(),s)==g_car.slots.end())continue;
+                if(protectPearl&&paintclean::pearl(s))continue;
+                auto pool=candidates(s);
+                if(!pool.empty())addChoice(s,pool);
+            }
+            // Finish is only a body-paint effect: only the paint type slot, never rim paint type.
+            if(!finishProtected)for(uint32_t s:{shopkit::finish}){
+                if(std::find(g_car.slots.begin(),g_car.slots.end(),s)==g_car.slots.end())continue;
+                auto pool=candidates(s);
+                if(!pool.empty())addChoice(s,pool);
+            }
+        }
+        return lockFilter(result);
+    }
+    std::vector<uint32_t> layerSlots;
+    if((mode==Paint||mode==Everything)&&!g_locks.paint){
+        for(uint32_t s:{0x805D8F10u,0x46268FEEu})
+            if(std::find(g_car.slots.begin(),g_car.slots.end(),s)!=g_car.slots.end()&&!listed(s).empty())
+                layerSlots.push_back(s);
+        int want=allowance.layers;
+        if(want>int(layerSlots.size()))want=int(layerSlots.size());
+        // One slot left in the allowance: pick a layer at random rather than always the main one.
+        if(want==1&&layerSlots.size()>1)std::swap(layerSlots[0],layerSlots[size_t(rngPick(int(layerSlots.size())))]);
+        for(int i=0;i<int(layerSlots.size())&&i<want;++i){
+            auto pool=shuffled(candidates(layerSlots[size_t(i)]));
+            if(pool.empty())continue;
+            addPattern(layerSlots[size_t(i)],pool,true);
+        }
+    }
+    // Keep the player's chosen paint protection: the protected finish and pearl slots are
+    // skipped; locked colour slots are skipped below; a protected finish never disables the
+    // rest of the roll.
+    auto slots=g_car.slots;
+    for(int i=int(slots.size());i>1;--i)std::swap(slots[i-1],slots[rngPick(i)]);
+    for(auto s:slots){
+        if(finishProtected&&s==shopkit::finish)continue;
+        if(protectPearl&&paintclean::pearl(s))continue;
+        if(isPresetSlot(s)||s==0x45080836u||s==0x32A87BF6u)continue;
+        const int group=groupOf(s);
+        if(!accepts(mode,s,group,isPaint(s))||listed(s).empty())continue;
+        if((group==3||isPaint(s)||s==0x69916BD7u)&&g_locks.paint)continue;
+        if(s==0x69916BD7u&&g_locks.rim)continue;
+        if((mode==Paint||mode==Everything)&&layerSlot(s))continue;   // already drawn above
+        if(readSlot(v,s)<0)continue;
+        auto pool=shuffled(candidates(s));
+        if(pool.empty())continue;
+        if(mode==Stripes){
+            std::vector<uint32_t> twins;
+            for(auto id:pool)if(strikeTwin(id))twins.push_back(id);
+            if(!twins.empty()&&rngPick(100)<60)pool=twins;
+        }
+        const bool rimPaint=s==0x69916BD7u;
+        if(rimPaint){
+            // Rim paint/livery is part of a full appearance roll, not a paint colour: it has no
+            // body-paint colour budget and stays under the rim lock.
+            if(!g_locks.paint&&!g_locks.rim)addChoice(s,pool);
+            continue;
+        }
+        if(!allowance.take(s,group,isPaint(s)))continue;
+        addChoice(s,pool);
+    }
+    if((mode==Accessories||mode==Everything)&&!g_locks.rim){
+        auto old=readSlot(v,kRims);
+        if(old>0)if(auto id=randomRimChoice(v,uint32_t(old)))result.push_back({kRims,id,false,"轮毂造型"});
+    }
+    return lockFilter(result);
+}
 void reroll(int kind){
     auto v=game::vehicle();if(!game::exists(v)||hasPending(v))return;
-    car(false);seedRandom();
+    if(live::checking(v)||(live::trial.pinned()&&live::trial.v!=v))return;
+    init();loadLocks();car(false);seedRandom();
     std::vector<Change> changes;std::vector<std::string> notes;std::string title,signature;
     static std::map<int,std::string> previous;
     for(int i=0;i<12;i++){
         changes.clear();notes.clear();signature.clear();
-        if(kind==1){
-            auto& p=palettes()[size_t(rngPick(int(palettes().size())))];
-            auto cp=paletteChanges(v,p);changes=cp.changes;notes=cp.notes;title=std::string("随机配色 · ")+p.zh;
+        if(kind==1||kind>=5){
+            const char* names[]={"","随机全部涂装","","","","随机外观配件","随机全部外观","随机条纹","随机各层颜色","随机车漆材质"};
+            title=names[kind];
+            changes=shuffleAppearance(v,kind);
+            if(changes.empty())break;
         }else if(kind==2){
             const auto& mode=randStances()[size_t(std::clamp(randomMode,0,3))];
             auto spec=randomStanceSpec(mode.key,g_rng);
@@ -894,20 +1172,36 @@ void buildStyleAll(ui::Menu& m){
 }
 void buildRandom(ui::Menu& m){
     m.title="随机改装";
-    m.action("随机配色","更换主副色，不动贴花、姿态和动力。",[]{reroll(1);});
+    m.action("随机全部外观","外观配件、轮毂、漆色、材质、涂装与贴纸一起换，保留动力与姿态。",[]{reroll(6);});
+    m.action("随机所有外观配件","车身、灯光、内饰、轮毂造型等，保留发动机、变速箱与轮胎。",[]{reroll(5);});
+    m.action("随机全部涂装","各层漆色、珠光、材质、两层图案、条纹和贴纸。",[]{reroll(1);});
+    m.action("随机条纹涂装","只在本车两层涂装中抽取已识别的条纹。",[]{reroll(7);});
+    m.action("随机车漆材质","随机车身主副色、第三色与所选用料的效果（金属、珠光、哑光等）。保留图案与贴纸。",[]{reroll(9);});
+    m.action("随机各层颜色","从本车完整色库独立抽取各层颜色，保留图案和材质。",[]{reroll(8);});
     m.action("随机姿态","随机车高、轮距、胎宽等。可能影响操控，保留轮胎、轮毂与车漆。",[]{reroll(2);});
     m.list("姿态幅度",&randomMode,{"轻微","街道","展示","越野"},"影响随机姿态。展示容易蹭底，越野侧重升高。",[]{});
     m.action("随机轮毂","仅更换本车可用轮毂造型。",[]{reroll(3);});
     m.action("随机整车风格","搭配车漆、轮毂与姿态。下方三项只影响随机整车。",[]{reroll(4);});
+    effectOptions(m);
     m.toggle("保留车漆",&keepPaint,"随机整车时不改漆色。",[]{});
     m.toggle("保留姿态",&keepStance,"随机整车时保留高度和车轮位置。",[]{});
     m.toggle("保留轮毂",&keepRims,"随机整车时沿用现有轮毂。",[]{});
-    m.action("随机外观（仅装饰）","直接换漆色、贴纸和涂装，保留轮胎、动力与车高。",[]{cosmeticOnly();});
-    m.action("随机外观（原版）","直接更换车身、轮毂、轮胎等，可能改变抓地和操控。",[]{randomLook();});
+    m.action("随机外观（仅装饰）","抽取漆色、材质和少量图案，保留轮胎、动力与车高。",[]{reroll(1);});
+    m.action("随机外观（综合）","搭配车身、轮毂与涂装，保留性能件。",[]{reroll(6);});
 }
 void createPages() {
     init();
     migrateLocksOnce();
+    allDialsPage=ui::create("车轮与姿态滑块","vehicle_shop");
+    ui::get(allDialsPage).remember=false;
+    ui::get(allDialsPage).rebuild=[](ui::Menu& m){
+        if(!game::exists(game::vehicle())){m.info("不在车内","先坐进一辆车。");return;}
+        if(g_locks.suspension)m.action("解除悬挂与几何锁","允许调整车轮与姿态。",[]{unlockSuspensionForPage();ui::refresh();});
+        sliders(m,false,false,true);
+    };
+    cleanupPage=ui::create("移除","vehicle_shop");
+    ui::get(cleanupPage).rebuild=buildCleanup;
+    ui::get(cleanupPage).remember=false;
     quickPage=ui::create("尺寸微调","vehicle_shop");
     ui::get(quickPage).remember=false;
     ui::get(quickPage).rebuild=[](ui::Menu& m){sliders(m,true);};

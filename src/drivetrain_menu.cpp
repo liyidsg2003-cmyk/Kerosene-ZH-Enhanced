@@ -249,6 +249,8 @@ int buildMenu() {
         .link("Stability Control (ESC)", id_stability, "Correct slides with short wheel and throttle adjustments.").saveAs("Stability Control (ESP)")
         .link("Exhaust & Limiter", id_sounds, "Shift pops, lift-off sound, limiter and exhaust smoke.")
         .link("Tachometer & HUD", id_display, "Speed, live instruments, performance tests and display settings.")
+        .link("Controller & Keyboard", id_controls,
+              "Choose buttons and keys for shifting, the clutch, low range and the splitter.")
         .link("Range & Engine Brake", id_trucks, "Truck settings and equipment for your vehicle.");
     sounds.link("Upshift Pops", id_up, "Configure the sound when changing up.")
         .link("Downshift Pops", id_down, "Configure the sound when changing down.")
