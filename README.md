@@ -6,7 +6,7 @@
 
 **基于 [ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene) 0.15.0-alpha 的独立中文增强分支。** 原版全部功能照常使用，并集中改好了三件事：**中文改装店与赛事调校**、**游戏原生的「当前」车辆评分**、**键盘/手柄快捷键与中文界面**。所有改动都在 0.15.0-alpha 之上叠加，不删原版功能。
 
-**[下载主包 v0.15.0-alpha.zh.1](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.1/Kerosene-ZH-Enhanced-v0.15.0-alpha.zh.1.zip) · [下载 WAiNK Scanner 车内扫描附件](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.1/Kerosene-WAiNK-Scanner-v1.1.0-zh1.zip) · [安装与回滚](INSTALL-ZH.md) · [版本记录](CHANGELOG.md) · [上游项目](https://github.com/ACDevkit/Kerosene)**
+**[下载主包 v0.15.0-alpha.zh.1.local9](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.1.local9/Kerosene-ZH-Enhanced-v0.15.0-alpha.zh.1.local9.zip) · [SHA-256 校验文件](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.1.local9/SHA256SUMS.txt) · [安装与回滚](INSTALL-ZH.md) · [版本记录](CHANGELOG.md) · [上游项目](https://github.com/ACDevkit/Kerosene)**
 
 Windows x64 · GTA VI 故事模式 · 目标构建 Xbox Series 1.0.2.1。发布包只含修改器本体与数据，不含游戏文件、启动器或加载器；源码在本仓库，可按下方步骤自行编译。
 
@@ -26,12 +26,11 @@ Windows x64 · GTA VI 故事模式 · 目标构建 Xbox Series 1.0.2.1。发布�
 | **赛事整车预设 34 条** | 街头跑车、雨天柏油、乡村砂石、硬石爬坡、泥地、椭圆、滞空、直线加速、摩托 3 类、自行车 3 类、泥地俱乐部 5 项目 × 3 档等，按车型可用件匹配，**只用游戏原生整套 Tires 套件**，不写单独的抓地力配方，不降级已装的高档动力 |
 | **方案保存与撤销** | 把满意搭配存成方案，可改名、应用、删除；撤销前检查车辆与已改配件，发现后来手动改过会跳过或停止整套恢复 |
 
-### 2. 游戏原生「当前车辆评分」与自动扫描（本分支新增）
+### 2. 游戏原生「当前车辆评分」与车内扫描（本分支新增）
 
 - 原版只显示游戏文件里的**原厂基础评分**，改了件就与游戏界面不一致。本分支改为只读游戏自己的评级面板（stat_info_panel）：五条柱（速度/加速/公路操控/越野操控/刚度）+ 公路/越野两项 0–1000 分，与开引擎盖、进改装店看到的数字一致。
-- 评分页与载具页右下角浮窗都标注「**当前**（游戏面板）」或「**基础**（原厂数据）」；改件后旧值自动失效，10 分钟过期。
-- **打开载具页自动扫一次**：第一帧自动发送游戏原生车辆扫描键（方向键上约 0.4 秒），不用手动按；评分页可关闭。手动「打开游戏原生车辆扫描面板」按钮保留。
-- **可选 WAiNK Scanner 联动**：装上 WAiNK Scanner v1.1.0 后，游戏原生扫描在**车内**也能用；Kerosene 检测到它时改读它的事件（`ws:panel:live_stats`），不再重复挂钩；没装就用自带只读钩子。附件 `Kerosene-WAiNK-Scanner-v1.1.0-zh1.zip` 是自编译插件 + 官方 ViceLuau + 11 个上游脚本，解压进 `mods\` 即用。
+- 评分页与「独特的载具改装」首页右下角的浮窗都标注「**当前**」（游戏面板）或「**基础**」（原厂数据）；改件后旧值自动失效，10 分钟过期。
+- **车内也能出原生扫描**：坐在车内时，游戏自身的手机/相机按键逻辑保留；持续按住方向键上且游戏未识别到相机动作时，Kerosene 只补传按住状态，松开即停。取景器打开时可辅助选中准星外的车辆，面板弹出后由自带的只读捕获读取当前评分。不再需要安装 WAiNK Scanner，也不在载具页自动发送扫描键。
 
 ### 3. 快捷键与输入
 
@@ -151,7 +150,7 @@ Vodka 同时装了 VISE 与 `mods\ViceHook.dll` 时，VISE 会检测到外部 Vi
 
 **升级前**退出游戏和宿主，将旧的 `Kerosene.asi` 和整个 `Kerosene/` 备份到加载目录之外。合并数据目录，替换同名文件，保留自己的设置、收藏和方案。确保只有一份 Kerosene 在加载。
 
-**[查看前置下载、WAiNK 附件安装、Darner 开关与回滚步骤](INSTALL-ZH.md)**。
+**[查看前置下载、Darner 开关与回滚步骤](INSTALL-ZH.md)**。
 
 ## 还有哪些原版功能
 
@@ -192,15 +191,14 @@ build.bat
 ## 已知限制（如实说明）
 
 - 赛事预设的车高、阻尼、胎号依据配件数据与公开攻略整理，**未逐车实测**；以实车试跑为准。
-- 「当前评分」读数依赖游戏原生评级面板出现（开引擎盖 / 进改装店 / 触发扫描键）；面板没出现过时显示原厂基础评分。
-- WAiNK Scanner 是第三方 MIT 插件（Says24/WainkScanner v1.1.0），车内扫描需要它；用 ViceHook 0.33.0 的 VISE 宿主加载。
+- 「当前评分」读数依赖游戏原生评级面板出现（开引擎盖 / 进改装店 / 车内持续按住方向键上等）；面板没出现过时显示原厂基础评分。车内扫描的按键补传与取景器辅助依据游戏 1.0.2.1 的内部函数与实机日志实现，不同宿主的按键读取时机可能有差异，遇到无反应请附日志反馈。
 - 仅支持 Windows x64、GTA VI 故事模式、Xbox Series 构建 1.0.2.1。
 
 ## 来源与许可
 
 本项目是 [ACDevkit/Kerosene 0.15.0-alpha](https://github.com/ACDevkit/Kerosene/tree/b7c889337af42b31fd467815cd65faa8f42b17cd) 的独立社区分支，沿用 [MIT 许可证](LICENSE)。感谢上游作者和贡献者、简体中文译者 xuanwoa 以及 ViceHook 开发者。详见 [上游致谢](README.upstream.md#credits) 和 [SDK 说明](sdk/vicehook/NOTICE.md)。
 
-WAiNK Scanner 附件包含 [Says24/WainkScanner](https://github.com/Says24/WainkScanner) v1.1.0（MIT）的插件与脚本、[0x000NULL/vicehook](https://github.com/0x000NULL/vicehook) 的 ViceLuau.asi（MIT），许可文件随附件打包。
+车内扫描的原生调用布局与地址参考了 [Says24/WainkScanner](https://github.com/Says24/WainkScanner) v1.1.0（MIT），MIT 许可声明保留在 `src/incar_scan.inl` 文件头；本分支不再随包分发 WAiNK Scanner 插件或脚本。
 
 中文增强版开发分支为 `zh-enhanced`，`main` 保留上游版本。请通过本仓库的 Releases 更新，使用上游更新工具可能覆盖中文增强功能。
 

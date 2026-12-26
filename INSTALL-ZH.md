@@ -1,14 +1,14 @@
 # Kerosene 中文增强版安装与回滚
 
-[下载通用 ZIP](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.1/Kerosene-ZH-Enhanced-v0.15.0-alpha.zh.1.zip) · [SHA-256 校验文件](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.1/SHA256SUMS.txt)。下载后可在 PowerShell 运行 `Get-FileHash .\Kerosene-ZH-Enhanced-v0.15.0-alpha.zh.1.zip`，与校验文件中的值比对。
+[下载通用 ZIP](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.1.local9/Kerosene-ZH-Enhanced-v0.15.0-alpha.zh.1.local9.zip) · [SHA-256 校验文件](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.1.local9/SHA256SUMS.txt)。下载后可在 PowerShell 运行 `Get-FileHash .\Kerosene-ZH-Enhanced-v0.15.0-alpha.zh.1.local9.zip`，与校验文件中的值比对。
 
 Windows x64 · GTA VI 故事模式 · 目标构建 Xbox Series 1.0.2.1。仅用于 Windows 宿主，不能直接安装到 Xbox 主机。
 
-## 真车评分 / WAiNK Scanner（可选）
+## 真车评分 / 车内扫描
 
-载具评分页与浮窗默认先显示原厂「基础」评分。打开游戏自己的车辆评级面板（按扫描键方向键上，或开引擎盖、进改装店）后，本修改器只读面板显示的数字，标成「当前」。打开载具（Vehicle）页时默认会自动发送一次扫描键（评分页可关）。
+载具评分页与「独特的载具改装」首页右下角的浮窗默认先显示原厂「基础」评分。打开游戏自己的车辆评级面板（开引擎盖、进改装店，或坐在车内持续按住方向键上）后，本修改器只读面板显示的数字，标成「当前」。本版不再在载具页自动发送扫描键，也不需要另装 WAiNK Scanner。
 
-想让扫描键在**车内**也能用，可另装 [WAiNK Scanner](https://github.com/Says24/WainkScanner/releases/tag/v1.1.0)（MIT）。把发布页的 `WainkScanner-v1.1.0.zip` 解压到加载目录：`WainkScanner.asi`、`ViceLuau.asi` 放进 `mods\`，`scripts\` 与 `scripts\lib\` 里的 `*.luau` 放进 `mods\scripts\`。检测到 WAiNK 后 Kerosene 自动改读它的事件，不再自己钩引擎函数；未装时用自带捕获。WAiNK 要求 VISE 0.9.7+ 或 ViceHook 0.17+ 的 VISE 宿主（Vodka 的 ViceHook 0.33.0 带 ABI 1.8 宿主）。
+坐在车内时，游戏自身的手机点按、相机/取景器与翻页逻辑保留。只有持续按住方向键上超过约 0.25 秒且游戏未识别到相机动作时，Kerosene 才逐帧补传按住状态，松开即停；取景器打开且准星未选中外部车辆时，辅助选中自身车辆，让原生评级面板能弹出并读回当前评分。原生调用布局与 1.0.2.1 地址参考 Says24/WainkScanner v1.1.0（MIT），许可声明保留在源码文件头；随包不再附带 WAiNK Scanner 插件或脚本。
 
 ## 选对安装目录
 
