@@ -677,6 +677,7 @@ int buildMenu() {
     int id = ui::create("Settings", "menu_settings");
     ui::get(id).remember = false;  // saved by settingsm::save itself
     const int appearanceM = ui::create("Appearance", "menu_appearance");
+    const int valuesM=titleValues::menu();
     const int advancedM = ui::create("Advanced", "menu_advanced");
     ui::get(appearanceM).remember = false;
     ui::get(advancedM).remember = false;
@@ -703,6 +704,11 @@ int buildMenu() {
     // 0.13.0: in the order people reach for them: the theme, where the menu sits and how big, what it shows, then the
     // fine adjustment and the reset.
     ui::get(appearanceM)
+        .integer("HDR Menu White",&ui::hdrTarget,0,400,25,"%d nits","0 uses Windows settings. Menu white is capped by the HDR display SDR white level.",[]{
+            if(ui::hdrTarget && ui::hdrTarget<100)ui::hdrTarget=ui::hdrTarget==25?100:0;
+            ui::syncHdr();
+        }).noSave()
+        .integer("Overlay Brightness",&ui::overlayBrightness,40,160,5,"%d%%","Adjust menu RGB for HDR or SDR. White clips at the overlay limit.").noSave()
         .list("Theme", &s.accent, accents, "How the menu looks: Kerosene's own themes (Christmas adds a holiday banner), "
               "then yours, the Workshop's and your addons'. Your own: Theme Studio, just below, or a .ini file in "
               "Kerosene\\themes (see its README).", persist)
@@ -763,6 +769,10 @@ int buildMenu() {
             util::notify("Menu UI reset");
         });
     ui::get(advancedM)
+        .link("Game Value Scanner",valuesM,"Editing an unknown value may crash the game or damage saves. Save first.")
+        .integer("Frame Limit",&ui::frameLimit,0,240,5,"%d","0 disables pacing. Limits game ticks before frame generation. May increase input latency.",[]{
+            if(ui::frameLimit>0 && ui::frameLimit<20)ui::frameLimit=ui::frameLimit==5?20:0;
+        }).noSave()
         .toggle("Check for Updates", &updates::enabled(), "Checks for a new Kerosene version when the game starts. "
                 "Green version in the banner: up to date. Red: an update is out. Nothing is downloaded or sent.", [] {
             save();

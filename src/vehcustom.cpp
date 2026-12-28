@@ -21,6 +21,8 @@
 // A fit that doesn't show in the slot 0.4 s later is said once (the car may have no mod component: then the game
 // ignores the calls). Everything on the UI fiber: menu actions and vcustom::tick.
 #include "kerosene.h"
+#include "version.h"
+#include <cstring>
 
 #include <iterator>
 
@@ -201,7 +203,17 @@ void tickNitro(double now) {
     }
     vh::invoke<void>(kSetNitrousLevel, v, 1.0f);
 }
+#include "vehicle_effects.inl"
 }  // namespace
+
+void clearEffects(){
+    rainbowBody=rainbowLights=false;
+    massFactor=1;
+    effectsTick(0,{});
+}
+void updateEffects(double now,Vehicle v){
+    if(getGameVersion()==KEROSENE_GAME_BUILD)effectsTick(now,v);
+}
 
 // Built once, linked from Vehicle.
 int buildMenu(const std::function<void(ui::Menu&)>& afterPaint) {
@@ -224,6 +236,9 @@ int buildMenu(const std::function<void(ui::Menu&)>& afterPaint) {
             paint(true, false, false);
         })
         .quietRestore()  // the colours come back, but nothing is painted by itself at a start (Remember Options)
+        .toggle("Rainbow Paint", &rainbowBody, "Cycle through matching body paints on road vehicles.")
+        .toggle("Rainbow Neon", &rainbowLights, "Cycle the underbody lights on road vehicles.")
+        .real("Vehicle Mass", &massFactor, .5f, 10.f, .25f, "%.2fx", "Scale road vehicle mass and inertia until you exit.").noSave()
         .toggle("Live Paint", &g_live, "On: color changes below go on the car at once. Off: pick colors, then Apply "
                 "Paint.")
         .integer("Primary Red", &g_rgb[0], 0, 255, 5, "%d", "The primary colour's red.", [] { live(true); })

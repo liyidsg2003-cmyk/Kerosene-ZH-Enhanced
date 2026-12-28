@@ -110,7 +110,7 @@ void controls(Live& l, Input& in, bool blocked) {
     // A key you gave one of Kerosene's hotkeys (Settings > Hotkeys) stays the hotkey's: it doesn't shift or toggle too.
     auto key = [](int vk) { return ui::keyPressed(vk) && !ui::hotkeyUsesKey(vk); };
     if (!blocked) {
-        if (key(VK_DIVIDE)) {
+        if (!ui::coffeeKey(VK_DIVIDE) && key(VK_DIVIDE)) {
             cfg.mode = 1 - cfg.mode;
             save();
         }

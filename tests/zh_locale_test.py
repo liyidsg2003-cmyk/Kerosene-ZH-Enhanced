@@ -36,6 +36,19 @@ def main():
             label = chinese[f"name.{domain}.{identifier}"]
             if domain == "ped":
                 assert labels.setdefault(label, identifier) == identifier, (label, identifier)
+    # The editor loads its own catalog outside the normal menu text table.
+    objects = {}
+    for row in (DATA / "objects.txt").read_text(encoding="utf-8-sig").splitlines():
+        if not row.strip() or row.lstrip().startswith("#"):
+            continue
+        category, model, *_ = (part.strip() for part in row.split("|"))
+        for domain, identifier in (("object_category", category), ("object", model)):
+            key = f"name.{domain}.{identifier}"
+            assert english[key] == identifier, key
+            assert any("\u4e00" <= c <= "\u9fff" for c in chinese[key]), key
+        label = chinese["name.object." + model]
+        assert objects.setdefault(label, model) == model, (label, model)
+    print(f"PASS: {len(objects)} distinct Chinese object labels")
     for source in ("SPOONER", "Hit ’N Run VC", "Animal Crackers", "Thrillbilly", "] faster", "] slower",
                    "Num +/- speed", "PASS", "STALL", "READY", "LAUNCH", "JAKE", "AUTO", "MANUAL"):
         assert any("\u4e00" <= c <= "\u9fff" for c in chinese[text_key(source)]), source

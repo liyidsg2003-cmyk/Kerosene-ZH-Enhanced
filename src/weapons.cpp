@@ -34,6 +34,8 @@
 // Translations (0.10.0): weapon and category names in the selected language, by xuanwoa (github.com/xuanwoa, pull
 // request #15).
 #include "kerosene.h"
+#include "version.h"
+#include <cstring>
 #include "saved_lines.h"
 #include "undo.h"
 
@@ -70,7 +72,7 @@ const char* const kGroupNames[][2] = {
 // Options
 bool g_infAmmo = false, g_noReload = false, g_oneHit = false;
 int g_impact = 0;  // 0 none, 1 explosive, 2 incendiary, 3 teleport, 4 delete, 5 push
-const std::vector<std::string> kImpactNames = {"Off", "Explosive", "Incendiary", "Teleport Gun", "Delete Gun", "Force Gun"};
+const std::vector<std::string> kImpactNames = {"Off", "Explosive", "Incendiary", "Teleport Gun", "Delete Gun", "Force Gun", "Tranquilizer Rounds"};
 int g_explosionType = 0;
 float g_explosionSize = 1.0f;
 bool g_explosionSound = true;
@@ -959,6 +961,11 @@ void onShotImpl() {
     Entity e;
     if (!aimHit(&at, &e)) return;
     Ped me = game::me();
+    if (g_impact==6) {
+        if(game::exists(e) && e!=me && ENTITY::IS_ENTITY_A_PED(e) && !vehicles::protectedTarget(e) && !ENTITY::IS_ENTITY_DEAD(e))
+            TASK::TASK_KNOCKED_OUT(e,15000,FALSE);
+        return;
+    }
     if (g_oneHit && e.valid() && ENTITY::IS_ENTITY_A_PED(e) && e != me)
         ENTITY::SET_ENTITY_HEALTH(e, 0, me, FALSE, FALSE);
     // Explosive / incendiary rounds never go off right next to you (a shot into a wall at arm's length).
@@ -1184,7 +1191,11 @@ void variantRow(ui::Menu& m, const CatVariant& v) {
 }
 }  // namespace
 
+#include "weapon_extras.inl"
+void clearExtras(){extras::clear();}
 int buildMenu() {
+    static const bool registered=util::onPluginUnload(&clearExtras);
+    (void)registered;
     int id = ui::create("Weapons", "weapons");
     // Favorites (0.13.0): = on a weapon or a unique variant anywhere puts it on Favorites > Weapons / Unique Variants.
     favorites::addKind("weapon", "Weapons", "Your favorite weapons: Enter gives one, as from Give Weapons.", [](ui::Menu& m, const std::string& id) {
@@ -1354,7 +1365,11 @@ int buildMenu() {
         ;
 
     ui::get(gun)
-        .list("Impact Effect", &g_impact, kImpactNames, "What happens where your shots land.")
+        .toggle("Drive-by Weapons",&extras::drive,"Allow carried firearms in vehicles. Some animations may be unavailable.").noSave()
+        .toggle("Hide Back Weapons",&extras::hide,"Hide weapon attachment points on your back.").noSave()
+        .action("Retrieve Trunk Weapons","Copy available weapons from the current or last vehicle and linked stash. Equip the first one.",extras::pull)
+        .list("Dismemberment Filter",&extras::filter,{"Off","All Weapons","Heavy Firearms","Limbs Only"},"Change global damage thresholds based on your held weapon.").noSave()
+        .list("Impact Effect", &g_impact, kImpactNames, "Choose a hit effect. Tranquilizer knocks out survivors for 15 seconds. Bullet damage still applies.")
         .integer("Explosion Type", &g_explosionType, 0, 80, 1, "%d", "The game's explosion type for Explosive rounds.")
         .real("Explosion Size", &g_explosionSize, 0.1f, 10.f, 0.1f, "%.1fx", "Explosion scale.")
         .toggle("Explosion Sound", &g_explosionSound, "Audible explosions.")
@@ -1364,6 +1379,7 @@ int buildMenu() {
 }
 
 void tick(double now) {
+    extras::update(now);
     Ped p = game::me();
     if (!p.valid()) return;
     if (!g_validated && models::validationDone()) validate();  // once, after the model checks

@@ -1,8 +1,14 @@
 # Kerosene 中文增强版安装与回滚
 
-[下载通用 ZIP](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.2/Kerosene-ZH-Enhanced-v0.15.0-alpha.zh.2.zip) · [SHA-256 校验文件](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.2/SHA256SUMS.txt)。下载后可在 PowerShell 运行 `Get-FileHash .\Kerosene-ZH-Enhanced-v0.15.0-alpha.zh.2.zip`，与校验文件中的值比对。
+[下载通用 ZIP](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.4.local3/Kerosene-ZH-Enhanced-v0.15.0-alpha.zh.4.local3.zip) · [SHA-256 校验文件](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.4.local3/SHA256SUMS.txt)。下载后可在 PowerShell 运行 `Get-FileHash .\Kerosene-ZH-Enhanced-v0.15.0-alpha.zh.4.local3.zip`，与校验文件中的值比对。
 
 Windows x64 · GTA VI 故事模式 · 目标构建 Xbox Series 1.0.2.1。仅用于 Windows 宿主，不能直接安装到 Xbox 主机。
+
+## 升级到 zh.4.local3
+
+从 zh.2 或更早版本升级，请先退出游戏和宿主，备份旧版 `Kerosene.asi` 和整个 `Kerosene/`，再同时更新插件和配套数据，保留个人设置、收藏和方案。使用 zh.4.local2 原包的玩家只需替换 ASI，并补齐缺失的 `Kerosene/LICENSES.txt`。
+
+使用实验性数值编辑前请另行备份游戏存档。撤销依赖原角色和数值仍然匹配，回滚插件无法恢复已写入的存档。仅加载可信的本地宏。
 
 ## 真车评分 / 车内扫描
 
@@ -58,7 +64,7 @@ VISE 会因外部 ViceHook 停用自己的兼容桥，`plugins\` 下的 Kerosene
 
 ## 使用与注意事项
 
-- **改键**　设置 → 快捷键管理。A 或回车开始录入，按一个键盘键或同时按两个手柄键。B 或退格取消，方向右管理单项。若 F11、F12 等已被其他插件占用，请自行改为闲置键。
+- **改键**　设置 → 快捷键管理。A 或回车开始录入，按一个键盘键或同时按两个手柄键。B 或退格取消，方向右管理单项。Vodka 下保留 F11。其他快捷键如有冲突，请改为闲置键。
 - **改装**　先在「载具 → 改装店 → 我的方案与撤销」保存当前车辆方案。进入「赛事整车预设」，方向右查看明细，A 或回车应用。部分方案会降低动力档位。车辆兼容性、锁定项及已有驾驶辅助会影响结果。
 - **试装**　支持预览的滑块用左右调整，A 确认，B 放弃。请等核对完成后再修改相同部位。建议先备份游戏存档，避免多个修改器同时控制同一车辆或角色。
 - **更新**　仅从本中文分支的 Releases 下载新版。上游更新工具可能覆盖中文增强功能。全新安装默认关闭上游更新检查，已有设置继续生效。包内没有 settings.ini、个人方案或存档。

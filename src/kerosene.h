@@ -186,6 +186,9 @@ std::string status();   // "69 (the story allows 22 to 69)"
 void tick(double now);
 int buildMenu();
 }  // namespace relation
+namespace replay {int menu();void tick(double now);void reset();}
+namespace titleValues {int menu();void reset();}
+namespace liveStats {int menu();void reset();}
 namespace player {
 struct State {
     bool god = false, invisible = false, freeze = false, policeIgnore = false, everyoneIgnore = false;
@@ -301,6 +304,8 @@ bool itemColour(uint32_t item, uint8_t* r, uint8_t* g, uint8_t* b);
 }  // namespace vmods
 // Vehicle Mods (vehcustom.cpp, 0.10.2): live custom paint and nitrous through the game's own mod items.
 namespace vcustom {
+void clearEffects();
+void updateEffects(double now,Vehicle v);
 int buildMenu(const std::function<void(ui::Menu&)>& afterPaint = {});  // Vehicle Modifications; afterPaint adds rows after Paint
 void tick(double now);
 }  // namespace vcustom
@@ -482,6 +487,10 @@ bool active();
 void tick(double now);  // UI fiber, every frame: the hotkey, and stops it on arrival or when you take over
 }  // namespace vautodrive
 namespace vehicles {
+bool drivetrainSupported(uint64_t model);
+bool protectedTarget(Entity e);
+void removeFromEditor(Vehicle v, const std::string& name);
+Vehicle lastSpawned();
 int buildSpawner();
 int buildOptions();
 bool vehiclePageOn();  // the Vehicle options page is the one on screen (rating overlay A1)
@@ -606,7 +615,7 @@ void rows(ui::Menu& m);           // the Animal Controls rows
 }  // namespace animals
 namespace npc       { int buildMenu(); void tick(double now); void drawHud(); void reset(); void select(const Ped& p); Ped selected(); void reloadScenarios(); }  // select / selected: the inspector's ped; reloadScenarios: addons came or went
 // Weather (weather.cpp, 0.9.2): forced now and persistent; Keep also stops the game's weather update.
-namespace weather   { void addItems(int menu); void apply(int i); bool applyName(const std::string& name); void logState(const char* tag); void snowLab(float v); void snowLevelLab(float v); void dumpTypes();
+namespace weather   { void macroWeather(int id,bool lock); void addItems(int menu); void apply(int i); bool applyName(const std::string& name); void logState(const char* tag); void snowLab(float v); void snowLevelLab(float v); void dumpTypes();
                       void backToNormal(); void reset(); void tick(double now);
                       bool owned();  // 0.13.0: Kerosene's own weather (a pick, Keep or Snow) is in force
                       int hasFrozen();  // 0.15.0, as player::hasSpeed: any weather of Kerosene's
@@ -624,6 +633,7 @@ namespace restricted { void addItems(int worldMenu); void tick(double now); void
 namespace vault     { void openNearest(); }
 namespace world     { int buildWorld(int timeM); int buildTime(); int buildMission(); void tick(double now); void reset(); void labArea(float r, uint32_t flags); bool pedsFlee(); }
 namespace freecam {
+void resetStudio();
 int buildMenu();
 void tick(double now, float dt);
 void drawHud();
@@ -647,6 +657,10 @@ void rows(ui::Menu& m);
 void report(const char* who, const cammotion::Rig& r, const char* mouse);  // the numbers of one flight, for the log
 }  // namespace camfeel
 namespace spooner {
+void resetScenes();
+bool tracks(Entity e);
+int deleteKey();
+bool deleteBackupKey();
 int buildMenu();
 void tick(double now, float dt);  // after freecam::tick
 void drawHud();
@@ -701,7 +715,25 @@ std::string check(const std::string& category, int first, int count);
 struct Place { std::string name; Vector3 pos; };
 std::vector<Place> find(const std::string& query, const Vector3& from, size_t max);
 }  // namespace locations
+namespace mport {
+bool registerCar(Ped p,Vehicle v);
+bool gait(Ped p,uint32_t* current,uint32_t desired);
+bool water(float height,int state);
+bool scale(Entity e,float factor);
+bool nearestPoint(Vector3 pos,Vector3* dest);
+}
+namespace travel {
+bool claimed(Vehicle v);
+void spawned(Vehicle v);
+void ownership(ui::Menu& m);
+void rows(ui::Menu& m);
+void options(ui::Menu& m);
+void tick(double now, bool road);
+void reset();
+void enter(Vehicle v);
+}
 namespace bookmarks {
+void resetTravel();
 int buildMenu();
 void load();
 void rememberSpot();  // call right before a teleport of the player: Undo Last Teleport comes back here
@@ -820,6 +852,7 @@ namespace selftest  { void tick(double now); }
 namespace lab       { void tick(double now); }
 namespace anims     { int buildMenu(); }  // scenario animations (animations.cpp)
 namespace weapons  {
+void clearExtras();
 int buildMenu();
 std::vector<uint32_t> carriedList(const Ped& p);  // the weapons on p's body (what its wheel shows)
 bool giveTo(const Ped& p, uint32_t weapon);        // worker fiber: one weapon onto p's body (no swap, nothing thrown)

@@ -13,6 +13,7 @@
 // frozen character no longer walks on the spot with the left stick, and the right stick turns the freecam itself.
 #include "camera_motion.h"
 #include "kerosene.h"
+#include "camera_track.h"
 
 namespace freecam {
 namespace {
@@ -26,6 +27,22 @@ double g_verifyAt = 0;
 Vector3 g_pos, g_start;
 float g_yaw = 0, g_pitch = 0;  // degrees
 float g_speed = 1.0f, g_fov = 60.f;
+track::Path path;
+float roll=0.f, bars=0.f;
+int lens=0, appliedLens=0;
+void setLens() {
+    if (appliedLens==1) _UNNAMED::SET_NIGHTVISION(FALSE);
+    if (appliedLens==2) GRAPHICS::SET_SEETHROUGH(FALSE);
+    appliedLens=0;
+    if (!lens) return;
+    if (!game::nativeOk(lens==1 ? 0x2F40D851A5AE175Eull : 0xC9A1158E603136A2ull)) {
+        lens=0;
+        return util::notify("Vision filter unavailable.");
+    }
+    if (lens==1) _UNNAMED::SET_NIGHTVISION(TRUE);
+    else GRAPHICS::SET_SEETHROUGH(TRUE);
+    appliedLens=lens;
+}
 cammotion::Rig g_rig;  // 0.15.0: even steps, soft starts and stops (camera_motion.h)
 Vector3 g_lastGpRot;
 bool g_haveGpRot = false;
@@ -60,7 +77,7 @@ float wrap180(float a) {
 void applyCam() {
     if (g_mode != SCRIPTCAM || g_cam < 0) return;
     CAM::SET_CAM_COORD(g_cam, g_pos, FALSE);
-    CAM::SET_CAM_ROT(g_cam, game::vec(toGame(g_pitch), 0.f, toGame(g_yaw)), 2, FALSE);
+    CAM::SET_CAM_ROT(g_cam, game::vec(toGame(g_pitch), toGame(roll), toGame(g_yaw)), 2, FALSE);
     CAM::SET_CAM_FOV(g_cam, g_fov);
 }
 
@@ -124,6 +141,7 @@ void start() {
 }
 
 void stop() {
+    resetStudio();
     Ped p = game::me();
     camfeel::report("freecam", g_rig, g_ownRightStick ? spooner::mouseSource() : "through the game's camera");
     float mx = 0.f, my = 0.f;
@@ -220,6 +238,12 @@ bool position(Vector3* out) {
     return true;
 }
 
+void resetStudio() {
+    lens=0;
+    setLens();
+    path.running=false;
+    bars=roll=0;
+}
 void setActive(bool on) { g_wantOn = on; }
 
 void ghost(bool on) {
@@ -245,6 +269,8 @@ void ghost(bool on) {
 }
 
 void recoverAfterReload() {
+    lens=0;
+    setLens();  // a reload during Night Vision / Thermal Vision must not leave the filter on.
     util::Ini ini;
     if (!ini.load(util::dataDir() + kStateFile) || ini.geti("freecam_active", 0) == 0) return;
     // The plugin was unloaded (hot reload or crash) while flying: give the player back a normal camera.
@@ -264,7 +290,7 @@ int buildMenu() {
     int id = ui::create("Creator & Freecam", "creator_freecam");
     ui::get(id)
         .toggle("Ghost Observer Mode", &g_ghost,
-                "One click: freeze + invisible + everyone and police ignore you + detached freecam. Hotkey: Settings > Hotkeys (F9 unless changed).",
+                "One click: freeze + invisible + everyone and police ignore you + detached freecam. Hotkey: Settings > Hotkeys.",
                 [] { bool want = g_ghost; g_ghost = !want; ghost(want); })
         .noSave()  // Ghost Observer and the freecam never come back by themselves (Remember Options)
         .toggle("Detached Freecam", &g_wantOn,
@@ -273,6 +299,33 @@ int buildMenu() {
         .noSave()
         .real("Flight Speed", &g_speed, 0.1f, 10.0f, 0.1f, "%.1fx", "Base speed 10 m/s times this. Hold to scroll fast.")
         .real("FOV", &g_fov, 10.f, 120.f, 1.f, "%.0f\xC2\xB0", "Freecam field of view (Z / X while flying).");
+    const int film=ui::create("Camera Path & Filters", "camera_path");
+    ui::get(id).link("Camera Path & Filters",film,"Record camera moves, play a path and change vision filters.");
+    ui::get(film)
+        .toggle("Detached Freecam",&g_wantOn,"Turn on the freecam first").noSave()
+        .real("Camera Roll",&roll,-180,180,1,"%.0f","Tilt the detached camera left or right.").noSave()
+        .action("Add Camera Keyframe","Record the current position, angles and FOV.",[]{
+            if (g_mode!=SCRIPTCAM || !g_verified) return util::notify("A working detached camera is required.");
+            if (path.keys.size()>=256) return util::notify("Camera path full.");
+            path.running=false;
+            path.keys.push_back({g_pos.x,g_pos.y,g_pos.z,g_pitch,g_yaw,roll,g_fov});
+        }).val([]{return std::to_string(path.keys.size());})
+        .real("Seconds per Segment",&path.seconds,.25f,60.f,.25f,"%.2f","Duration between two consecutive keyframes.")
+        .toggle("Loop Camera Path",&path.loop,"Move smoothly from the final view back to the first.")
+        .toggle("Play Camera Path",&path.running,"Start from the first recorded view. Turn off to resume manual control.",[]{
+            if (!path.running) return;
+            path.running=false;
+            if (g_mode!=SCRIPTCAM || !g_verified) return util::notify("A working detached camera is required.");
+            if(!path.start()) util::notify("Record at least two camera keyframes.");
+            else { g_rig={}; g_haveGpRot=false; }
+        }).noSave()
+        .action("Remove Last Keyframe","Stop playback and remove the latest view.",[]{
+            path.running=false;
+            if(!path.keys.empty()) path.keys.pop_back();
+        })
+        .action("Clear Camera Path","Stop playback and discard every recorded view.",[]{path.running=false;path.keys.clear();})
+        .list("Vision Filter",&lens,{"Off","Night Vision","Thermal Vision"},"Switch between night vision and heat imaging.",setLens).noSave()
+        .real("Cinema Bars",&bars,0,.25f,.01f,"%.2f","Black bars at the top and bottom as a fraction of screen height.").noSave();
     camfeel::rows(ui::get(id));
     ui::get(id)
         .action("Move Player to Camera", "Teleport your character to where the camera is.", [] {
@@ -311,7 +364,12 @@ void tick(double now, float dt) {
         const Vector3 rc = CAM::GET_FINAL_RENDERED_CAM_COORD();
         g_rig.shown.seen(rc.x, rc.y, rc.z);
     }
-    move(step);
+    track::Key k{};
+    if (g_mode==SCRIPTCAM && path.step(dt,k)) {
+        g_pos=game::vec(k.x,k.y,k.z);
+        g_pitch=k.pitch; g_yaw=wrap180(k.yaw); roll=wrap180(k.roll); g_fov=k.fov;
+        g_haveGpRot=false;
+    } else move(step);
     g_rig.shown.set(g_pos.x, g_pos.y, g_pos.z);
 
     if (g_mode == SCRIPTCAM) {
@@ -346,6 +404,10 @@ void tick(double now, float dt) {
 }
 
 void drawHud() {
+    if (bars>0 && !ui::isOpen()) {
+        ui::rect(0,0,1,bars,0x000000FF);
+        ui::rect(0,1-bars,1,bars,0x000000FF);
+    }
     if (g_mode == OFF || ui::hidden() || ui::isOpen()) return;
     std::string s = util::fmt("FREECAM %s   speed %.1fx   FOV %.0f   |   WASD move  Space/Ctrl up/down  Shift fast  Z/X zoom  %s exit ghost",
                               g_mode == NOCLIP ? i18n::tr("(no-clip)").c_str() : "", g_speed, g_fov, ui::keyName(ui::hotkey(ui::Hotkey::Ghost)).c_str());

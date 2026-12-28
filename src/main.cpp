@@ -3,6 +3,7 @@
 // game (instance.cpp): any other copy's UI fiber waits in instance::waitForTurn and does nothing.
 #include "kerosene.h"
 #include "surface_grip.h"
+#include "display_rules.h"
 #include "drivetrain.h"
 #include "undo.h"
 #include "vhx.h"
@@ -334,6 +335,15 @@ void uiMain() {
             PERF("vpreview::drawPhone", vpreview::drawPhone(now));  // 0.14.2 (#257): the ScooterBros card
             wine::frame(now, ui::takeDrew());  // Gamescope: the overlay's last picture cleared (#38)
             perf::frameEnd(now);
+#if defined(_WIN32)
+            // Opt-in, script-frame pacing. Keep input polling and WAIT on every game tick.
+            static double previous=0;
+            if(ui::frameLimit){
+                unsigned delay=displayRules::delayMs(util::now()-previous,ui::frameLimit);
+                if(delay)Sleep(delay);
+                previous=util::now();
+            }else previous=0;
+#endif
         } else {
             undo::tick(now);  // 0.15.0: what the unloading couldn't undo at once (a marker the game kept); then it's one check
         }

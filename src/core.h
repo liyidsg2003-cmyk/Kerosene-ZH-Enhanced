@@ -441,6 +441,8 @@ float menuY();
 float menuWidth();
 std::vector<std::string> testSounds();  // the simulator: the theme sounds played since the last call (sound_nav...)
 void rect(float x, float y, float w, float h, uint32_t rgba);
+extern int overlayBrightness,frameLimit,hdrTarget;
+void syncHdr();
 bool takeDrew();  // whether rect or text drew anything since the last call (wine::frame)
 void noteDrew();  // 0.13.5: something else drew this frame (HUD widgets), for wine::frame
 void text(const std::string& s, float x, float cy, float size, uint32_t rgba, int align);
@@ -520,6 +522,7 @@ const char* hotkeyLabel(Hotkey h);          // "Open / Close Menu"
 const char* hotkeyIniKey(Hotkey h);         // "menu_key"
 std::string keyName(int vk);                // "F6", "Page Up"; "" for a key that can't be a hotkey
 int keyFromName(const std::string& name);   // keyName's inverse (case ignored; also 0x75); 0 if unknown
+bool coffeeKey(int vk);  // Companion plugin shortcuts, read once at startup.
 bool reservedKey(int vk, std::string* who); // used by the emulator or ViceHook: who says by what; can't be a hotkey
 // ViceHook's own keys (0.11.0, ViceHook 0.3.3's getHookKey / setHookKey; VH_KEY_CONSOLE 0, VH_KEY_RELOAD 1): the key in
 // effect (` and Insert with an older ViceHook, which can't change them), 0 for none.

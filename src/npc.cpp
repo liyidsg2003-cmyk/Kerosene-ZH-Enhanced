@@ -104,7 +104,9 @@ void swapAppearance(int dir) {
 }
 }  // namespace
 
+#include "encounters.inl"
 void reset() {
+    encounters::reset();
     g_sel = Ped{};
     g_list.clear();
 }
@@ -128,6 +130,7 @@ int buildMenu() {
     // on Actions (freeze, clone, delete, bring, weapons, outfits), Tasks (flee, attack, scenarios...) and Clothing. The
     // split pages keep their rows' remembered values under npc_inspector, and show who's picked too.
     int id = ui::create("NPC Inspector", "npc_inspector");
+    const int encounterPage=encounters::menu();
     const int actionsM = ui::create("Actions", "npc_actions");
     const int tasksM = ui::create("Tasks", "npc_tasks");
     ui::get(actionsM).rememberAs = "npc_inspector";
@@ -152,6 +155,7 @@ int buildMenu() {
         })
         .toggle("3D Selection Marker", &g_marker, "Floating marker above the selected ped, with its name and distance.")
         .info("Selected", "The ped your commands go to.", [] { return selName(); })
+        .link("Nearby Actions & Encounters",encounterPage,"Restraint, carrying, escort vehicles, group weapons and survival waves.")
         .link("Actions", actionsM, "Freeze, clone, delete or bring the selected ped, go to it, play as it, arm it or "
               "change its outfit.")
         .link("Tasks", tasksM, "Make the selected ped flee, attack, put its hands up, cower, wander, or play a scenario.")
@@ -266,6 +270,7 @@ int buildMenu() {
 }
 
 void tick(double now) {
+    encounters::tick(now);
     if (g_sel.valid() && !game::exists(g_sel)) g_sel = Ped{};
     if (g_scan && now >= g_nextScan) {
         g_nextScan = now + 1.0;

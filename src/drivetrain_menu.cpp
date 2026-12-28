@@ -238,7 +238,7 @@ int buildMenu() {
         "Apply your settings to the current vehicle. Switch off to release the controls and return to the original gearbox.",
         save);
     main.list("Transmission", &s.mode, {"Manual", "Automatic"},
-              "Change mode without leaving the vehicle. Num / also switches modes.", save);
+              ui::coffeeKey(VK_DIVIDE) ? "Change mode without leaving the vehicle." : "Change mode without leaving the vehicle. Num / also switches modes.", save);
     main.list("RPM Settings", &s.rpmMode, {"Fixed RPM", "Adaptive RPM"},
               "Adaptive uses a percentage of each engine's redline for launch, shift pops and overrun. "
               "Both modes keep their own values.", [] { syncRpmRows(); save(); });
@@ -395,7 +395,7 @@ int buildMenu() {
     controls.list("Controller Clutch", &s.clutch, {"Off", "L1", "R1"},
                   "Hold this button for the clutch in manual mode. A shift binding takes priority.", save);
     controls.list("Keyboard Shifts", &s.keys, {"Num 9 / 7", "E / Q", "R / F", "Num + / -"},
-                  "Shift up and down. Left Shift is the clutch. Num / switches the transmission.", save);
+                  ui::coffeeKey(VK_DIVIDE) ? "Shift up and down. Left Shift is the clutch." : "Shift up and down. Left Shift is the clutch. Num / switches the transmission.", save);
     controls.list("Range Button", &s.rangePad, {"Off", "Left", "Right", "Down"},
                   "Toggle high or low range. Leave the D-pad free for vehicle actions by choosing Off.", save);
     controls.list("Splitter Button", &s.splitPad, {"Off", "Left", "Right", "Down"},

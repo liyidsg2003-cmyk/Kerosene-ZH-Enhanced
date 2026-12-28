@@ -62,10 +62,12 @@ std::wstring stamp() {
 // UI fiber: switch every effect off, the way Turn Everything Off does, plus what only a reset undoes.
 void effectsOff() {
     remember::beforeOff();
+    freecam::resetStudio();
     freecam::ghost(false);
     freecam::setActive(false);
     noclip::off();
     spooner::off();
+    spooner::resetScenes();
     firstperson::off();
     player::reset();
     world::reset();
@@ -74,6 +76,12 @@ void effectsOff() {
     npc::reset();
     drive::off();
     vautodrive::reset();
+    titleValues::reset();
+    liveStats::reset();
+    ui::hdrTarget=0;ui::syncHdr();
+    ui::overlayBrightness=100;ui::frameLimit=0;
+    weapons::clearExtras();
+    bookmarks::resetTravel();
     vehicles::reset();  // 0.14.1: Indestructible, Auto Repair (#266, #275), Engine Power and Top Speed Boost (#320)
     keroradio::switchOff();
     aimassist::off();

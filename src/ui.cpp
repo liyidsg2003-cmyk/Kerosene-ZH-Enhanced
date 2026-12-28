@@ -102,8 +102,9 @@ inline uint32_t colored(uint32_t base, Tone t) {
 #include <mutex>
 
 namespace vshop {void endLive(bool);bool liveChoice(const ui::Item&);}
+#include "display_rules.h"
 namespace ui {
-
+int overlayBrightness=100,frameLimit=0,hdrTarget=0,hdrGain=100;
 Settings settings;
 
 // ---------------------------------------------------------------------------------------------
@@ -1859,6 +1860,40 @@ void close() {
     }
 }
 bool isOpen() { return g_open; }
+// ViceHook composites an SDR window. Match an HDR white target to the active
+// display's SDR white level without changing Windows or the game's HDR settings.
+void syncHdr(){
+    hdrGain=100;
+    if(!hdrTarget)return;
+#if defined(_WIN32) && defined(_MSC_VER)
+    MONITORINFOEXW mi{};mi.cbSize=sizeof(mi);
+    UINT32 np=0,nm=0;
+    if(GetMonitorInfoW(MonitorFromWindow(GetForegroundWindow(),MONITOR_DEFAULTTOPRIMARY),&mi) &&
+       !GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS,&np,&nm) && np && np<256 && nm && nm<1024){
+        std::vector<DISPLAYCONFIG_PATH_INFO> paths(np);
+        std::vector<DISPLAYCONFIG_MODE_INFO> modes(nm);
+        if(!QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS,&np,paths.data(),&nm,modes.data(),nullptr))
+            for(UINT32 i=0;i<np;i++){
+                const auto& p=paths[i];
+                DISPLAYCONFIG_SOURCE_DEVICE_NAME source{};
+                source.header={DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,sizeof(source),p.sourceInfo.adapterId,p.sourceInfo.id};
+                if(DisplayConfigGetDeviceInfo(&source.header) || _wcsicmp(source.viewGdiDeviceName,mi.szDevice))continue;
+                DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO color{};
+                color.header={DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO,sizeof(color),p.targetInfo.adapterId,p.targetInfo.id};
+                if(DisplayConfigGetDeviceInfo(&color.header) || !color.advancedColorEnabled)continue;
+                DISPLAYCONFIG_SDR_WHITE_LEVEL level{};
+                level.header={DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL,sizeof(level),p.targetInfo.adapterId,p.targetInfo.id};
+                if(DisplayConfigGetDeviceInfo(&level.header) || !level.SDRWhiteLevel)continue;
+                int white=int(std::round(level.SDRWhiteLevel*.08));
+                hdrGain=displayRules::hdrGain(hdrTarget,white);
+                util::notify("HDR overlay white limit: %d nits",white);
+                return;
+            }
+    }
+#endif
+    hdrTarget=0;
+    util::notify("No active HDR display detected.");
+}
 std::vector<std::string> testSounds() { auto v = g_sfxPlayed; g_sfxPlayed.clear(); return v; }
 bool hidden() { return settings.cleanMode && !g_open; }
 
@@ -2364,7 +2399,32 @@ int keyFromName(const std::string& name) {
     for (const KeyName& k : kKeyNames) if (util::lower(k.name) == n) return k.vk;
     return 0;
 }
+bool coffeeKey(int vk) {
+    if (vk <= 0 || layer() != Layer::Vodka) return false;
+    struct Keys { int menu = 0, phone = 0; bool installed = false; };
+    static const Keys keys = [] {
+        std::wstring folder, program;
+        programPath(folder, program);
+        Keys k;
+        if (folder.empty() || !util::fileExists(folder + L"plugins\\hotcofvie.asi")) return k;
+        util::Ini ini;
+        if (!ini.load(folder + L"plugins\\hotcofvie\\keys.ini")) return k;
+        k.menu = keyFromName(ini.get("menu"));
+        k.phone = keyFromName(ini.get("launcher"));
+        k.installed = true;
+        return k;
+    }();
+    return keys.installed && (vk == keys.menu || vk == keys.phone || vk == VK_DIVIDE);
+}
 bool reservedKey(int vk, std::string* who) {
+    if (coffeeKey(vk)) {
+        if (who) *who = "Hot CofVIe";
+        return true;
+    }
+    if (layer() == Layer::Vodka && vk == VK_F11) {
+        if (who) *who = "Vodka performance alerts";
+        return true;
+    }
     if (layer() == Layer::Vodka && vk >= VK_F5 && vk <= VK_F10) {
         static const char* const actions[] = {
             "Vodka's Force On-Foot toggle", "Vodka's cursor lock", "Vodka's first-person view",
@@ -2677,7 +2737,9 @@ bool padComboPressed(int combo) { return !textInputActive() && !g_capturing && c
 // A hotkey's key, or its pad combo, went down this frame. A combo with a button the open menu moves with (the d-pad, A,
 // B) waits until the menu is closed, so it never moves the menu as well.
 bool hotkeyPressed(Hotkey h) {
-    if (textInputActive() || g_capturing) return false;
+    if (textInputActive() || g_capturing || spooner::browserShown()) return false;
+    // The editor uses the right stick to level objects. Don't also jump the car.
+    if (h == Hotkey::VehicleJump && spooner::active()) return false;
     const int vk = hotkey(h);  // looked up once: it isn't free, and this runs for every hotkey every frame
     // While flying with noclip, its speed keys change the speed: a hotkey on one of them waits (its pad combo doesn't).
     if (h != Hotkey::ReloadPlugins && keyPressed(vk) && !noclip::ownsKey(vk)) {  // ViceHook runs its own reload key
@@ -3135,6 +3197,11 @@ static void rescueTaps() {
     }
     if (open)
         for (int vk : kMenuNavKeys) g_rescueKey[vk].store(true, std::memory_order_relaxed);
+    if (!open && spooner::active()) {
+        const int del = spooner::deleteKey();
+        if (del > 0 && del < 256) g_rescueKey[del] = true;
+        if (spooner::deleteBackupKey()) g_rescueKey['0'] = true;
+    }
     if (open) g_rescueKey[VK_PRIOR] = true, g_rescueKey[VK_NEXT] = true;
     if (menuKey > 0 && menuKey < 256 && !isPadKey(menuKey)) g_rescueKey[menuKey] = true;
     if (pads::enabled()) padTapStart();  // settings.ini pad_input=0: no XInput thread either
@@ -4130,6 +4197,7 @@ void updateWindowMetrics() {
     }
 }
 uint32_t Faded(uint32_t c) {
+    c=displayRules::tint(c,(overlayBrightness*hdrGain+50)/100);
     uint32_t a = uint32_t(float(c & 0xFFu) * g_alpha + 0.5f);
     return (c & 0xFFFFFF00u) | std::min(a, 255u);
 }
@@ -5122,7 +5190,7 @@ void navigate() {
     if (g_nav.empty()) return;
     menuinput::resolve(g_btn);
     if(g_btn[B_BACK].pressed){pop();return;}
-    if (!g_pick && !g_capturing && menuKey(VK_OEM_2, VK_DIVIDE)) {  // / : Search All, typing
+    if (!g_pick && !g_capturing && menuKey(VK_OEM_2, coffeeKey(VK_DIVIDE) ? VK_OEM_2 : VK_DIVIDE)) {  // / : Search All, typing
         search::open(true);
         return;
     }

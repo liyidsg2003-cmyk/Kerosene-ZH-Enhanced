@@ -891,7 +891,7 @@ void addMenuKeys(BYTE* bits) {
                                 VK_NUMPAD0, VK_NUMPAD2, VK_NUMPAD4, VK_NUMPAD5, VK_NUMPAD6, VK_NUMPAD8,
                                 VK_OEM_MINUS,   // - : Back too (0.11.0)
                                 VK_OEM_2,    VK_DIVIDE,  VK_OEM_PLUS, VK_ADD};  // / Search All, = Favorites (0.13.0)
-    for (int vk : kKeys) bits[vk >> 3] |= BYTE(1 << (vk & 7));
+    for (int vk : kKeys) if (!ui::coffeeKey(vk)) bits[vk >> 3] |= BYTE(1 << (vk & 7));
     for (ui::Hotkey h : {ui::Hotkey::Menu, ui::Hotkey::FavoriteRow}) {  // and Add / Remove Favorite's key, wherever it is
         const int k = ui::hotkey(h);
         if (k > 0 && k < 256) bits[k >> 3] |= BYTE(1 << (k & 7));

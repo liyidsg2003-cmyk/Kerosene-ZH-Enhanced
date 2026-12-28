@@ -582,6 +582,14 @@ void backToNormal() {
               MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME());
 }
 
+void macroWeather(int id,bool lock){
+    if(id<0){releaseWeather();return;}
+    if(id>=kTypeCount)return;
+    if(g_keep && !lock)setFrozen(false);
+    g_keep=lock;
+    if(id==0)applyName("am_clear");
+    else apply(id);
+}
 bool applyName(const std::string& name) {
     for (int i = 0; i < kTypeCount; ++i)
         if (util::lower(name) == kTypes[i].id || util::lower(name) == util::lower(kTypes[i].label)) { apply(i); return true; }

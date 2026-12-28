@@ -1201,7 +1201,9 @@ void applyOffs(const State& b) {
     g_nextSlow = 0;  // apply the "on" side at once
 }
 
+#include "player_field.inl"
 void reset() {
+    field::reset();
     trainingMenu::reset();
     stopClearWanted(game::me());  // a Clear Wanted Level in progress
     releaseWantedLock();          // 0.14.2 (#348): put back by the next tick while Lock Wanted Level stays on
@@ -1322,6 +1324,9 @@ void testSwap() { swapCharacter(); }  // the simulator: Swap Character, as the r
 
 int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
     int id = ui::create("Player", "player");
+    const int statM=liveStats::menu();
+    const int movement=ui::create("Mobility & Stealth","field_movement");
+    field::rows(ui::get(movement));
     // Each toggle remembers the state before the change so applyOffs() can undo exactly that.
     auto changed = [](bool State::*flag) {
         return [flag] { State b = S; b.*flag = !(S.*flag); applyOffs(b); };
@@ -1363,6 +1368,8 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
         .link("Movement", movementM, "Noclip, Run Speed up to 5x, Super Jump up to 50 m, and Freeze Player.")
         .link("Wardrobe", wardrobeM, "Your clothes, hair, tattoos and accessories from the game's whole catalog, "
               "plus Jason's and Lucia's Body Shape.")
+        .link("Live Stats & Value Scan",statM,"Scan numeric values in the live game stat table.")
+        .link("Mobility & Stealth",movement,"Deep Dive, Grapple Pull and CCTV Stealth Shield.")
         .link("Model Changer", modelChangerM, "Become any ped: story characters, police, gangs, animals; the person you face; "
               "your Saved NPCs and looks.")
         .link("Animations", animsM, "Every scenario animation (dance, smoke, sit, lean, workout...), on you or the "
@@ -1588,6 +1595,7 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
 void tick(double now) {
     clearWantedTick(now);  // a Clear Wanted Level press (0.14.2: here, not a job)
     Ped p = game::me();
+    field::tick(p,now);
     if (S.noVehicleEjection && ejectionSupported()) protectRider(p.valid() && ridingBike(p) ? p : Ped{});
     if (S.indoorSprint || indoorSprint::held.valid() || indoorSprint::speed::owner.valid()) indoorSprint::tick(p, now);
     guardTick(p,true);

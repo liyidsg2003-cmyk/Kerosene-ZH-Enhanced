@@ -27,6 +27,8 @@
 // (pads::keepCameraPad), so your frozen character no longer walks on the spot. The flight eases in and out. The object
 // browser (Tab / Y): everything you can spawn without leaving Spooner Mode, drawn where the menu sits in its theme.
 #include "kerosene.h"
+#include "editor_delete.h"
+#include "workshop.h"
 #include "click_claim.h"
 #include "mouse_turn.h"
 #include "camera_motion.h"
@@ -413,6 +415,19 @@ struct Item { std::string name; uint64_t key = 0; };
 struct Cat { std::string name; std::vector<Item> items; };
 std::vector<Cat> g_groups[3];  // objects (objects.txt), vehicles, peds (Kerosene's lists), by category
 std::unordered_map<uint64_t, std::string> g_objNames;
+// Object ids stay raw for spawning, bindings, recent history and English searches.
+std::string catName(const std::string& c);
+std::string editorText(const char* label) {
+    return i18n::name("spooner", label, i18n::tr(label));
+}
+std::string groupLabel(int group, const std::string& category) {
+    return group == kObject ? i18n::name("object_category", category, catName(category)) : catName(category);
+}
+std::string objectLabel(uint64_t key, const std::string& fallback) {
+    auto it = g_objNames.find(key);
+    return it == g_objNames.end() ? fallback : i18n::name("object", it->second, fallback);
+}
+std::string g_listLanguage;
 unsigned g_listsGen = 0;  // bumped by loadLists (the object browser's rows point into g_groups)
 
 bool isHexKey(const std::string& s) { return s.size() > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X'); }
@@ -421,6 +436,7 @@ uint64_t keyFrom(const std::string& s) { return isHexKey(s) ? strtoull(s.c_str()
 
 // objects.txt: "category|name" or "category|name|0xKEY", grouped by category in the order they first appear.
 void loadLists() {
+    g_listLanguage = i18n::language();
     ++g_listsGen;
     for (auto& g : g_groups) g.clear();
     g_objNames.clear();
@@ -445,7 +461,7 @@ void loadLists() {
     for (int k = 0; k < 2; ++k) {
         std::vector<models::Model>& list = models::list(kinds[k]);
         for (const models::Category& c : models::categories(kinds[k])) {
-            Cat cat{i18n::name("category", c.name, c.name), {}};
+            Cat cat{c.name, {}};
             for (int i : c.items) {
                 if (i < 0 || size_t(i) >= list.size() || list[size_t(i)].state < 0) continue;  // the game turned it down
                 const models::Model& m = list[size_t(i)];
@@ -485,6 +501,7 @@ struct Rec {
     std::string name;
     bool spawned = false, frozen = true, collision = true, visible = true;
     int alpha = 255;
+    float scale=1.f;
     Entity att;  // attached to (a vehicle), or none
     Vector3 attOff, attRot;
     bool attCollision = true;
@@ -498,6 +515,7 @@ struct Rec {
 std::vector<Rec> g_db;
 int g_nextId = 1;
 Entity g_selE;
+edit_delete::Confirm confirmDelete;
 bool g_pagesDirty = true, g_dbDirty = true;
 
 Rec* find(const Entity& e) {
@@ -532,7 +550,7 @@ Rec& adopt(const Entity& e, bool spawned, bool freeze) {
     return g_db.back();
 }
 void select(const Entity& e) {
-    if (e != g_selE) g_pagesDirty = true;
+    if (e != g_selE) {g_pagesDirty = true;confirmDelete={};}
     g_selE = e;
 }
 
@@ -546,7 +564,11 @@ std::vector<KeyOpt> g_keyOpts;
 std::vector<std::string> g_keyOptNames;
 void makeKeyOpts() {
     if (!g_keyOpts.empty()) return;
-    auto add = [](int vk, const std::string& n) { g_keyOpts.push_back({vk, n}); };
+    auto add = [](int vk, const std::string& n) {
+        if (ui::layer() == ui::Layer::Vodka && vk &&
+            (vk == VK_TAB || vk == VK_INSERT || vk == VK_SCROLL || ui::reservedKey(vk, nullptr))) return;
+        g_keyOpts.push_back({vk, n});
+    };
     add(0, "None");
     for (char c = 'A'; c <= 'Z'; ++c) add(c, std::string(1, c));
     for (char c = '0'; c <= '9'; ++c) add(c, std::string(1, c));
@@ -613,7 +635,8 @@ int g_bindIdx[aCount];  // index into g_keyOpts (the Controls rows edit these)
 int vkOf(Act a) { return g_keyOpts[size_t(std::clamp(g_bindIdx[a], 0, int(g_keyOpts.size()) - 1))].vk; }
 void resetBinds() {
     makeKeyOpts();
-    for (int i = 0; i < aCount; ++i) g_bindIdx[i] = keyOptIndex(kBinds[i].def);
+    for (int i = 0; i < aCount; ++i) g_bindIdx[i] = keyOptIndex(
+        kBinds[i].def == VK_TAB && ui::layer() == ui::Layer::Vodka ? VK_OEM_5 : kBinds[i].def);
 }
 bool keyHeld(int vk) {
     switch (vk) {
@@ -625,9 +648,10 @@ bool keyHeld(int vk) {
 }
 bool g_keysOff = false;  // typing in a text box, or capturing a hotkey
 bool held(Act a) { const int vk = vkOf(a); return vk && !g_keysOff && keyHeld(vk); }
-std::string keyOf(Act a) { const int vk = vkOf(a); return vk ? g_keyOpts[size_t(g_bindIdx[a])].name : "(none)"; }
+std::string keyOf(Act a) { const int vk = vkOf(a); return vk ? g_keyOpts[size_t(g_bindIdx[a])].name : i18n::tr("(none)"); }
 std::string modeKey() { return ui::keyName(ui::hotkey(ui::Hotkey::Spooner)); }
 bool g_actWas[aCount];
+edit_delete::Edge g_deleteEdge, g_deleteBackup;
 bool pressedAct(Act a) {  // the moment its key goes down
     const bool d = held(a);
     const bool edge = d && !g_actWas[a];
@@ -999,7 +1023,7 @@ void checkRelease(Rec& r) {
     static std::vector<uint64_t> s_told;
     if (std::find(s_told.begin(), s_told.end(), r.key) == s_told.end()) {
         s_told.push_back(r.key);
-        util::notify(i18n::tr("%s is fixed in place by the game: it can't fall").c_str(), r.name.c_str());
+        util::notify(i18n::tr("%s is fixed in place by the game: it can't fall").c_str(), objectLabel(r.key, r.name).c_str());
     }
 }
 
@@ -1012,7 +1036,14 @@ void endGrab() {
 }
 
 void finishTurn();
+namespace scenes {
+unsigned generation=0;
+void stopTasks();
+void reset();
+void cancel(){++generation;stopTasks();}
+}
 void leave() {
+    scenes::cancel();confirmDelete={};
     endGrab();
     if (g_cam.h >= 0) {
         CAM::SET_CAM_ACTIVE(g_cam.h, FALSE);
@@ -1130,11 +1161,12 @@ struct SpawnReq {
     bool copy = false;  // a duplicate: these switches as well
     bool frozen = true, collision = true, visible = true;
     int alpha = 255;
+    float scale=1.f;
 };
 
-void spawnJob(const SpawnReq& q) {
+void spawnJob(const SpawnReq& q, Entity* made = nullptr, unsigned epoch=0) {
     if (!game::modelValid(q.key)) {
-        util::notify("%s isn't a model in this game build", q.name.c_str());
+        util::notify("%s isn't a model in this game build", objectLabel(q.key, q.name).c_str());
         return;
     }
     if (!game::loadModel(q.key, 6000)) util::log("spooner: %s not loaded after 6 s, creating anyway", q.name.c_str());
@@ -1144,6 +1176,7 @@ void spawnJob(const SpawnReq& q) {
     const int kind = kindOfModel(q.key);
     Entity o;
     auto make = [&] {
+        if(made && epoch!=scenes::generation)return false;
         Vehicle v;
         Ped p;
         Object ob;
@@ -1154,13 +1187,17 @@ void spawnJob(const SpawnReq& q) {
         return ok;
     };
     bool ok = make();
-    if (!ok) {
+    if (!ok && (!made || epoch==scenes::generation)) {
         WAIT(250);
         ok = make();
     }
     game::releaseModel(q.key);
+    if(made && epoch!=scenes::generation){
+        if(ok && exists(o) && !vehicles::protectedTarget(o))game::deleteEntity(o);
+        return;
+    }
     if (!ok || !exists(o)) {
-        util::notify("Couldn't create %s", q.name.c_str());
+        util::notify("Couldn't create %s", objectLabel(q.key, q.name).c_str());
         return;
     }
     // 0.14.1: whether the game made it with physics, for ViceHook.log (props made static never fell, whatever was done)
@@ -1183,11 +1220,19 @@ void spawnJob(const SpawnReq& q) {
     // 0.14.1: let go of as a drag is (#294): frozen stays put; not frozen is woken (made dynamic, its physics on, checked
     // again two frames on), so one placed in the air with Freeze When Placed off falls instead of hanging there.
     restoreAfterGrab(r);
+    if(q.scale!=1.f) {
+        if(mport::scale(o,q.scale))r.scale=q.scale;
+        else {
+            util::notify("Scale change was not confirmed.");
+            if(made) {if(!vehicles::protectedTarget(o)) game::deleteEntity(o);prune();return;}
+        }
+    }
     select(o);
     g_lastKey = q.key;
     g_lastName = q.name;
+    if (made) *made = o;
 }
-void queueSpawn(const SpawnReq& q) { jobs::post(util::fmt("Spooner: spawning %s", q.name.c_str()).c_str(), [q] { spawnJob(q); }); }
+void queueSpawn(const SpawnReq& q) { jobs::post(util::fmt("Spooner: spawning %s", objectLabel(q.key, q.name).c_str()).c_str(), [q] { spawnJob(q); }); }
 
 // Where a new one goes: under the crosshair in Spooner Mode, else 8 m in front of you.
 Vector3 spawnPoint() {
@@ -1217,6 +1262,7 @@ void duplicate(const Rec& r) {
     q.collision = r.collision;
     q.visible = r.visible;
     q.alpha = r.alpha;
+    q.scale = r.scale;
     queueSpawn(q);
 }
 
@@ -1338,15 +1384,15 @@ void attach(Rec& r, const Entity& veh) {
     if (!exists(veh) || veh == r.e) return util::notify("Point at another vehicle first");
     int depth = 0;  // no loops: a vehicle can't go on something that's (through others) already on it
     for (Entity up = veh; up.valid() && exists(up) && depth < 32; up = carrierOf(up), ++depth)
-        if (up == r.e) return util::notify("%s is attached to %s: detach it first", nameOf(game::modelOf(veh)).c_str(), r.name.c_str());
+        if (up == r.e) return util::notify("%s is attached to %s: detach it first", nameOf(game::modelOf(veh)).c_str(), objectLabel(r.key, r.name).c_str());
     r.attOff = ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(veh, game::coords(r.e));
     r.attRot = toDeg(mulM(transposeM(axesOf(veh)), axesOf(r.e)));
     r.att = veh;
     r.solid = g_solidDefault;
     applyAttach(r);
     const bool on = r.solid || ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY(r.e, veh) != FALSE;
-    if (on) util::notify("Attached %s to %s%s", r.name.c_str(), nameOf(game::modelOf(veh)).c_str(), r.solid ? i18n::tr(" (solid)").c_str() : "");
-    else util::notify("The game didn't attach %s", r.name.c_str());
+    if (on) util::notify("Attached %s to %s%s", objectLabel(r.key, r.name).c_str(), nameOf(game::modelOf(veh)).c_str(), r.solid ? i18n::tr(" (solid)").c_str() : "");
+    else util::notify("The game didn't attach %s", objectLabel(r.key, r.name).c_str());
     g_pagesDirty = true;
 }
 void detach(Rec& r) {
@@ -1361,7 +1407,7 @@ void detach(Rec& r) {
     r.att = Entity{};
     ENTITY::FREEZE_ENTITY_POSITION(r.e, r.frozen ? TRUE : FALSE);
     g_pagesDirty = true;
-    util::notify("Detached %s", r.name.c_str());
+    util::notify("Detached %s", objectLabel(r.key, r.name).c_str());
 }
 
 // ============================================================================================
@@ -1393,12 +1439,20 @@ void levelSel() {
 void deleteSel() {
     Rec* r = needSel();
     if (!r) return;
-    const std::string n = r->name;
+    const std::string n = objectLabel(r->key, r->name);
     if (r->e == Entity(game::vehicle())) return util::notify("You're in it: get out first");
     if (r->e == Entity(game::me())) return util::notify("That's you");
     if (g_grabbing && g_grabE == r->e) endGrab();
     Entity e = r->e;
-    if (game::deleteEntity(e)) util::notify("Deleted %s", n.c_str());
+    if (vehicles::protectedTarget(e)) return util::notify("Protected selection. Deletion cancelled.");
+    if (isVeh(e)) {
+        util::log("spooner: delete vehicle id=%d", r->id);
+        vehicles::removeFromEditor(e, n);
+        return;
+    }
+    const bool removed = game::deleteEntity(e);
+    util::log("spooner: delete id=%d result=%s", r->id, removed ? "removed" : "still present");
+    if (removed) util::notify("Deleted %s", n.c_str());
     else util::notify("Couldn't delete %s", n.c_str());
     prune();
 }
@@ -1406,7 +1460,7 @@ void freezeSel() {
     Rec* r = needSel();
     if (!r) return;
     setSpoonerFrozen(*r, !r->frozen);
-    util::notify("%s: %s", r->name.c_str(), i18n::tr(r->frozen ? "frozen" : "free (physics)").c_str());
+    util::notify("%s: %s", objectLabel(r->key, r->name).c_str(), i18n::tr(r->frozen ? "frozen" : "free (physics)").c_str());
 }
 // 0.15.0: a wheel click's turn glides there. The angles asked for are kept: the game gives a tip past 90 degrees back as
 // other angles for the same pose, so reading them each time stuck there.
@@ -1512,7 +1566,7 @@ struct Browser {
     unsigned searchGen = ~0u;
     Repeat up, down, pgUp, pgDown, back;
     int wheel = 0;         // the mouse wheel, while it's open
-    double deleteAt = 0;   // View on the pad: the first press of two
+
 } g_br;
 constexpr int kBrowserRows = 12;
 std::string lower(const std::string& s) {
@@ -1538,6 +1592,10 @@ bool matches(const std::string& low) {
         if (low.find(w) == std::string::npos) return false;
     return true;
 }
+std::string searchName(uint64_t key, const std::string& raw) {
+    const auto obj = g_objNames.find(key);
+    return lower(obj == g_objNames.end() ? raw : obj->second + " " + objectLabel(key, raw));
+}
 void browserRebuild() {
     Browser& b = g_br;
     b.rows.clear();
@@ -1551,11 +1609,11 @@ void browserRebuild() {
         if (!w.empty()) g_words.push_back(w);
     if (b.tab == tRecent) {
         for (size_t i = 0; i < g_recent.size(); ++i)
-            if (q.empty() || matches(lower(g_recent[i].name))) b.rows.push_back({rRecent, 0, 0, int(i)});
+            if (q.empty() || matches(searchName(g_recent[i].key, g_recent[i].name))) b.rows.push_back({rRecent, 0, 0, int(i)});
     } else if (b.tab == tPlaced) {
         b.placedAt = util::now();
         for (const Rec& r : g_db)
-            if (q.empty() || matches(lower(r.name))) b.rows.push_back({rPlaced, 0, 0, r.id});
+            if (q.empty() || matches(searchName(r.key, r.name))) b.rows.push_back({rPlaced, 0, 0, r.id});
     } else {
         const int g = b.tab - tObjects;
         const std::vector<Cat>& cats = g_groups[g];
@@ -1567,7 +1625,7 @@ void browserRebuild() {
             std::vector<SearchEntry>& se = b.search[g];
             if (se.empty())
                 for (size_t c = 0; c < cats.size(); ++c)
-                    for (size_t i = 0; i < cats[c].items.size(); ++i) se.push_back({int(c), int(i), lower(cats[c].items[i].name)});
+                    for (size_t i = 0; i < cats[c].items.size(); ++i) se.push_back({int(c), int(i), searchName(cats[c].items[i].key, cats[c].items[i].name)});
             for (const SearchEntry& e : se)
                 if (matches(e.low)) b.rows.push_back({rItem, g, e.c, e.i});
         } else if (b.cat < 0 || size_t(b.cat) >= cats.size()) {
@@ -1581,21 +1639,29 @@ void browserRebuild() {
     b.sel = n ? std::clamp(b.sel, 0, n - 1) : 0;
     b.dirty = false;
 }
-// The row's name (no copy kept), or null if what it points at is gone.
-const std::string* rowName(const BRow& r) {
+std::string rowName(const BRow& r) {
     switch (r.kind) {
-    case rCat: return &g_groups[r.g][size_t(r.c)].name;
-    case rItem: return &g_groups[r.g][size_t(r.c)].items[size_t(r.i)].name;
-    case rRecent: return size_t(r.i) < g_recent.size() ? &g_recent[size_t(r.i)].name : nullptr;
-    case rPlaced: { Rec* x = recById(r.i); return x ? &x->name : nullptr; }
+    case rCat: return groupLabel(r.g, g_groups[r.g][size_t(r.c)].name);
+    case rItem: {
+        const Item& it = g_groups[r.g][size_t(r.c)].items[size_t(r.i)];
+        return objectLabel(it.key, it.name);
     }
-    return nullptr;
+    case rRecent:
+        if (size_t(r.i) < g_recent.size()) return objectLabel(g_recent[r.i].key, g_recent[r.i].name);
+        break;
+    case rPlaced:
+        if (Rec* x = recById(r.i)) return objectLabel(x->key, x->name);
+        break;
+    }
+    return {};
 }
 void browserOpen(bool on) {
     if (on == g_br.open) return;
+    g_deleteEdge = {};
+    confirmDelete={};
     g_br.open = on;
     if (on) {
-        if (g_groups[kObject].empty() && g_groups[kVehicle].empty()) loadLists();
+        if (g_listLanguage != i18n::language() || (g_groups[kObject].empty() && g_groups[kVehicle].empty())) loadLists();
         g_br.dirty = true;
         g_br.wheel = 0;
         g_lbBrowser = g_rbBrowser = Bumper{};
@@ -1695,12 +1761,20 @@ char typedChar() {
     return 0;
 }
 bool typeable(int vk) {
-    return (vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9') || vk == VK_SPACE || vk == VK_OEM_MINUS || vk == VK_OEM_PERIOD;
+    return (vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9') || (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) || vk == VK_SPACE || vk == VK_OEM_MINUS || vk == VK_OEM_PERIOD;
 }
 // One frame of the browser's own input (Spooner Mode on, the menu closed).
-void browserInput(double t) {
+void browserInput(double t, bool deletePress) {
     Browser& b = g_br;
     if (!b.open) return;
+    const auto placedId = [&]() {
+        if (b.tab!=tPlaced || b.sel<0 || size_t(b.sel)>=b.rows.size()) return 0;
+        const auto& row=b.rows[size_t(b.sel)];
+        return row.kind==rPlaced ? row.i : 0;
+    };
+    const int before=placedId();
+    const auto query=b.query;
+    if (g_listLanguage != i18n::language()) loadLists();
     if (b.listsGen != g_listsGen || (b.tab == tRecent && b.recentGen != g_recentGen) ||
         (b.tab == tPlaced && t - b.placedAt > 0.25))
         b.dirty = true;
@@ -1715,13 +1789,13 @@ void browserInput(double t) {
         move += repeatStep(b.down, ui::keyDown(VK_DOWN), t);
         move -= kBrowserRows * repeatStep(b.pgUp, ui::keyDown(VK_PRIOR), t, 0.15);
         move += kBrowserRows * repeatStep(b.pgDown, ui::keyDown(VK_NEXT), t, 0.15);
-        if (ui::keyPressed(VK_HOME)) move = -100000;
-        if (ui::keyPressed(VK_END)) move = 100000;
+        if (ui::keyPressed(VK_HOME) && !ui::coffeeKey(VK_HOME)) move = -100000;
+        if (ui::keyPressed(VK_END) && !ui::coffeeKey(VK_END)) move = 100000;
         if (ui::keyPressed(VK_LEFT)) browserSetTab(b.tab - 1);
         if (ui::keyPressed(VK_RIGHT)) browserSetTab(b.tab + 1);
         act = ui::keyPressed(VK_RETURN);
         back = repeatStep(b.back, ui::keyDown(VK_BACK), t, 0.05) != 0;
-        del = ui::keyPressed(VK_DELETE);
+        del = deletePress;
         if (ui::keyPressed(VK_ESCAPE)) { browserOpen(false); return; }
     }
     if (g_pad.have && padComboBusy()) g_lbBrowser.clean = g_rbBrowser.clean = false;  // a combo, not a tab change
@@ -1752,8 +1826,8 @@ void browserInput(double t) {
         else if (std::abs(move) == 1 && (b.sel + move < 0 || b.sel + move >= n)) b.sel = (b.sel + move + n) % n;  // wraps, as the menu
         else b.sel = std::clamp(b.sel + move, 0, n - 1);
     }
+    if (del && !act && !back && b.open && edit_delete::stableRow(before, placedId(),query!=b.query,move!=0)) browserDelete();
     if (act) browserActivate();
-    if (del) browserDelete();
     if (back) browserBack();
     if (b.dirty) browserRebuild();
     const int nn = int(b.rows.size());
@@ -2028,9 +2102,9 @@ void mouseFrame(double t) {
     }
 }
 
-void keys(bool menuOpen, double now) {
+void keys(bool menuOpen, double now, bool deletePress) {
     bool g = pressedAct(aGround), f = pressedAct(aFreeze), c = pressedAct(aCopy), v = pressedAct(aAgain),
-         t = pressedAct(aAttach), del = pressedAct(aDelete), r = pressedAct(aLevel);
+         t = pressedAct(aAttach), del = deletePress, r = pressedAct(aLevel);
     const bool br = pressedAct(aBrowse);
     const bool hide = pressedAct(aHide);
     if (menuOpen) return;
@@ -2061,8 +2135,8 @@ void keys(bool menuOpen, double now) {
         }
         if (padPressed(kPadBack)) {  // twice, so a stray press of the small button never deletes
             if (!sel()) util::notify("Select something first");
-            else if (now - g_br.deleteAt < 1.5) { del = true; g_br.deleteAt = 0; }
-            else { g_br.deleteAt = now; util::notify("Press %s again to delete it", padName(kPadBack).c_str()); }
+            else if (confirmDelete.accept(sel()->id,now)) del=true;
+            else { util::notify("Press %s again to delete it", padName(kPadBack).c_str()); }
         }
     }
     if (g) groundSel();
@@ -2180,7 +2254,7 @@ void drawBrowser() {
             ui::panelHGrad(tx, y, tabW, tabH, withA(L.sel, 0x40), withA(L.sel, 0x14));
             ui::rect(tx + ui::PX(4), y + tabH - ui::PY(2), tabW - ui::PX(8), ui::PY(2), acc);
         }
-        ui::text(ui::fitText(i18n::tr(kTabs[i]), tabW - ui::PX(6), L.textSmall), tx + tabW * 0.5f, y + tabH * 0.5f, L.textSmall,
+        ui::text(ui::fitText(editorText(kTabs[i]), tabW - ui::PX(6), L.textSmall), tx + tabW * 0.5f, y + tabH * 0.5f, L.textSmall,
                  on ? L.textSel : L.textDim, 1);
     }
     y += tabH;
@@ -2193,10 +2267,10 @@ void drawBrowser() {
                  L.textSmall, acc2, 0);
         ui::text(util::fmt(i18n::tr("%d found").c_str(), n), x + w - L.padX, ccy, L.textSmall, L.textDim, 2);
     } else if (b.cat >= 0 && b.tab >= tObjects && b.tab <= tPeds && size_t(b.cat) < g_groups[b.tab - tObjects].size()) {
-        ui::text(ui::fitText(i18n::tr(kTabs[b.tab]) + "  >  " + g_groups[b.tab - tObjects][size_t(b.cat)].name, w - L.padX * 2.f,
+        ui::text(ui::fitText(editorText(kTabs[b.tab]) + "  >  " + groupLabel(b.tab - tObjects, g_groups[b.tab - tObjects][size_t(b.cat)].name), w - L.padX * 2.f,
                              L.textSmall), x + L.padX, ccy, L.textSmall, L.textDim, 0);
     } else {
-        ui::text(i18n::tr(g_padUsed ? "Search with the keyboard: just type" : "Type to search"), x + L.padX, ccy, L.textSmall,
+        ui::text(editorText(g_padUsed ? "Search with the keyboard: just type" : "Type to search"), x + L.padX, ccy, L.textSmall,
                  L.textMuted, 0);
     }
     y += L.crumbH;
@@ -2231,11 +2305,11 @@ void drawBrowser() {
             std::string val;
             switch (r.kind) {
             case rCat: val = util::fmt("%zu  >", g_groups[r.g][size_t(r.c)].items.size()); break;
-            case rItem: if (!b.query.empty()) val = g_groups[r.g][size_t(r.c)].name; break;
+            case rItem: if (!b.query.empty()) val = groupLabel(r.g, g_groups[r.g][size_t(r.c)].name); break;
             case rRecent: if (size_t(r.i) < g_recent.size()) val = i18n::tr(kindLabel(g_recent[size_t(r.i)].key)); break;
             case rPlaced:
                 if (Rec* x2 = recById(r.i))
-                    val = util::fmt("%s%.0f m", x2->spawned ? "" : (i18n::tr("taken") + "  ").c_str(),
+                    val = util::fmt("%s%.0f m", x2->spawned ? "" : (editorText("taken") + "  ").c_str(),
                                     exists(x2->e) ? len(sub(game::coords(x2->e), g_cam.pos)) : 0.f);
                 break;
             }
@@ -2245,9 +2319,9 @@ void drawBrowser() {
                 ui::text(v, right, cy, L.textSmall, on ? L.textSel : L.textDim, 2);
                 end = right - ui::textWidth(v, L.textSmall) - ui::PX(10);
             }
-            const std::string* nm = rowName(r);
+            const std::string nm = rowName(r);
             const float lx = x + L.padX + (on ? ui::PX(4) : 0.f);
-            if (nm) ui::text(ui::fitText(*nm, end - lx, L.textRow), lx, cy, L.textRow, on ? L.textSel : L.text, 0);
+            if (!nm.empty()) ui::text(ui::fitText(nm, end - lx, L.textRow), lx, cy, L.textRow, on ? L.textSel : L.text, 0);
         }
         if (scroll) {
             const float tx = x + w - ui::PX(7), ty = y + ui::PY(4), tH = listH - ui::PY(8);
@@ -2269,10 +2343,11 @@ void drawBrowser() {
             const Item& it = g_groups[r.g][size_t(r.c)].items[size_t(r.i)];
             desc = i18n::tr("Spawns at the crosshair; the browser stays open for the next one.") +
                    util::fmt("  0x%016llX", (unsigned long long)it.key);
+            if (r.g == kObject) desc = it.name + "  " + desc;
             break;
         }
         case rRecent: desc = i18n::tr("Spawns it again at the crosshair."); break;
-        case rPlaced: desc = i18n::tr("Select it and turn the camera to it. Delete removes it."); break;
+        case rPlaced: desc = util::fmt(i18n::tr("Select to focus. Remove with %s.").c_str(), deleteKey() == VK_DELETE ? "Delete" : keyOf(aDelete).c_str()); break;
         }
     } else if (b.tab == tObjects && b.query.empty()) {
         desc = i18n::tr("Not every object in the game: Spooner > Spawn > Spawn by Model Name takes any other.");
@@ -2336,7 +2411,7 @@ std::vector<GuideRow> guideRows(const Rec* s) {
         } else {
             r.push_back({a, tr("Select, hold to drag")});
             r.push_back({tr("Left stick"), tr("Fly")});
-            r.push_back({tr("Right stick"), tr("Look")});
+            r.push_back({tr("Right stick"), editorText("Look")});
             r.push_back({join({padName(WORD(ui::kPadLT)), padName(WORD(ui::kPadRT))}), tr("Down / up")});
             r.push_back({join({padName(kPadUp), padName(kPadDown)}), tr("Faster / slower")});
             r.push_back({padName(kPadL3), g_padFast ? tr("Fast mode (on)") : tr("Fast mode")});
@@ -2346,22 +2421,22 @@ std::vector<GuideRow> guideRows(const Rec* s) {
     const std::string sel = tr("Mouse") + " / " + keyOf(aGrab);
     if (g_grabbing) {
         r.push_back({tr("Let go"), tr("Place it")});
-        r.push_back({tr("Wheel"), tr("Nearer / farther")});
-        r.push_back({keyOf(aYaw) + " + " + tr("Wheel"), turnAll});
+        r.push_back({editorText("Wheel"), tr("Nearer / farther")});
+        r.push_back({keyOf(aYaw) + " + " + editorText("Wheel"), turnAll});
         r.push_back({keyOf(aFreeze), tr("Freeze it there")});
     } else if (s) {
         r.push_back({tr("Hold") + " " + sel, tr("Drag")});
         r.push_back({tr("Right click"), tr("Deselect")});
-        r.push_back({keyOf(aYaw) + " + " + tr("Wheel"), turnAll});
+        r.push_back({keyOf(aYaw) + " + " + editorText("Wheel"), turnAll});
         r.push_back({join({keyOf(aGround), keyOf(aFreeze), keyOf(aLevel)}), tr("Ground / freeze / level")});
         r.push_back({join({keyOf(aCopy), keyOf(aAttach)}), tr("Copy / attach")});
-        r.push_back({keyOf(aDelete), tr("Delete")});
+        r.push_back({deleteKey() == VK_DELETE && deleteBackupKey() ? "Delete / 0" : keyOf(aDelete), tr("Delete")});
     } else {
         r.push_back({sel, tr("Select, hold to drag")});
         r.push_back({join({keyOf(aFwd), keyOf(aLeft), keyOf(aBack), keyOf(aRight)}), tr("Fly")});
         r.push_back({join({keyOf(aUp), keyOf(aDown)}), tr("Up / down")});
         r.push_back({join({keyOf(aFast), keyOf(aSlow)}), tr("Fast / slow (hold)")});
-        r.push_back({tr("Wheel"), tr("Flight speed")});
+        r.push_back({editorText("Wheel"), tr("Flight speed")});
         r.push_back({keyOf(aAgain), tr("Spawn last again")});
     }
     return r;
@@ -2402,7 +2477,7 @@ float keyChip(const std::string& k, float x, float cy, float size, bool draw = t
 void drawBrowseHint() {
     const ui::PanelLook& L = ui::panelLook();
     const std::string key = g_padUsed ? padName(kPadY) : keyOf(aBrowse);
-    const std::string what = i18n::tr("Object browser");
+    const std::string what = editorText("Object browser");
     const float size = L.textSmall, h = ui::PY(34), x = ui::menuX(), y = ui::menuY(), cy = y + h * 0.5f;
     const float kw = keyChip(key, 0.f, 0.f, size, false);
     const float w = ui::PX(3) + L.padX + kw + ui::PX(10) + ui::textWidth(what, size) + L.padX;
@@ -2453,7 +2528,7 @@ void drawPanel(const Rec* s) {
     // Header: SPOONER in the accent, and the flight speed (or what's in your hands)
     ui::text(i18n::tr("SPOONER"), x + inX, y + headH * 0.5f, size, acc, 0);
     std::string right = util::fmt("%.2fx%s", g_speed, g_padFast ? "  FAST" : "");
-    if (g_grabbing && s) right = ui::fitText(s->name, s_w * 0.6f, size);
+    if (g_grabbing && s) right = ui::fitText(objectLabel(s->key, s->name), s_w * 0.6f, size);
     ui::text(right, x + s_w - L.padX, y + headH * 0.5f, size, L.textDim, 2);
     y += headH;
     ui::rect(x + inX, y, s_w - inX - L.padX, ui::PY(1), withAlpha(L.text, 0x22));
@@ -2496,7 +2571,7 @@ void draw(bool menuOpen) {
     if (s && exists(s->e)) {
         const uint32_t c = g_grabbing ? 0x5DFF8AFF : 0xFFD27AFF;
         if (box(s->e, c, &lx, &ly)) {
-            std::string t = s->name + (s->att.valid() ? "  [attached]" : s->frozen ? "  [frozen]" : "");
+            std::string t = objectLabel(s->key, s->name) + i18n::tr(s->att.valid() ? "  [attached]" : s->frozen ? "  [frozen]" : "");
             if (util::now() < g_rotShowUntil) {  // just turned: how it stands (pitch / roll / yaw, as the Selected page)
                 const Vector3 d = s->att.valid() ? s->attRot : rotDeg(s->e);
                 t += util::fmt("   %.0f\xC2\xB0 / %.0f\xC2\xB0 / %.0f\xC2\xB0", wrapDeg(d.x), wrapDeg(d.y), wrapDeg(d.z));
@@ -2506,7 +2581,8 @@ void draw(bool menuOpen) {
     }
     if (g_hover.valid() && !(s && g_hover == s->e)) {
         const uint32_t c = g_hoverVeh ? 0x6FB7FFFF : 0xFFFFFFFF;
-        if (box(g_hover, c, &lx, &ly)) label(nameOf(game::modelOf(g_hover)) + util::fmt("  %.0f m", len(sub(game::coords(g_hover), g_cam.pos))), lx, ly, c);
+        const auto hoverKey = game::modelOf(g_hover);
+        if (box(g_hover, c, &lx, &ly)) label(objectLabel(hoverKey, nameOf(hoverKey)) + util::fmt("  %.0f m", len(sub(game::coords(g_hover), g_cam.pos))), lx, ly, c);
     }
     if (menuOpen) return;
     if (g_br.open) {
@@ -2528,6 +2604,7 @@ struct EditVals {
     float pos[3] = {}, rot[3] = {}, off[3] = {}, offRot[3] = {};
     bool frozen = true, collision = true, visible = true, attCollision = true, solid = true;
     int alpha = 255;
+    float scale=1.f;
 } g_ed;
 Entity g_pagesFor;
 
@@ -2543,6 +2620,7 @@ void syncEdit() {
     g_ed.collision = r->collision;
     g_ed.visible = r->visible;
     g_ed.alpha = r->alpha;
+    g_ed.scale = r->scale;
     g_ed.attCollision = r->attCollision;
     g_ed.solid = r->solid;
 }
@@ -2565,7 +2643,9 @@ void applyOffset() {
     applyAttach(*r);
 }
 
+#include "editor_scenes.inl"
 void buildEdit(ui::Menu& m) {
+    m.title = editorText("Selected");
     Rec* r = sel();
     g_pagesFor = r ? r->e : Entity{};
     if (!r) {
@@ -2580,7 +2660,7 @@ void buildEdit(ui::Menu& m) {
                      : v        ? i18n::tr("A vehicle the Spooner took over (traffic, yours, or another mod's).").c_str()
                      : pd       ? i18n::tr("A ped the Spooner took over (from the street or another mod).").c_str()
                                 : i18n::tr("A prop the Spooner took over (from the map or another mod).").c_str()),
-           [] { Rec* s = sel(); return s ? s->name : i18n::tr("nothing"); });
+           [] { Rec* s = sel(); return s ? objectLabel(s->key, s->name) : i18n::tr("nothing"); });
     if (r->att.valid()) {
         m.link("Attached: move it on Attach to Vehicle", g_attachM, "Its offset from the vehicle is set there.");
     } else {
@@ -2606,6 +2686,12 @@ void buildEdit(ui::Menu& m) {
             ENTITY::SET_ENTITY_VISIBLE(s->e, s->visible ? TRUE : FALSE);
         }
     });
+    m.real("Entity Scale",&g_ed.scale,.35f,3.f,.05f,"%.2fx","Scale the selected entity. Collision geometry may remain unchanged.",[]{
+        if(auto* obj=sel()){
+            if(!vehicles::protectedTarget(obj->e) && mport::scale(obj->e,g_ed.scale)) obj->scale=g_ed.scale;
+            else {g_ed.scale=obj->scale;util::notify("Scale change was not confirmed.");}
+        }
+    }).exp();
     m.integer("Opacity", &g_ed.alpha, 0, 255, 15, "%d", "255 is solid.", [] {
         if (Rec* s = sel()) {
             s->alpha = g_ed.alpha;
@@ -2616,7 +2702,15 @@ void buildEdit(ui::Menu& m) {
     m.action("Place on Ground", i18n::tr("Settle it on the ground under it. Key: ") + keyOf(aGround) + ".", groundSel);
     m.action("Level", i18n::tr("Pitch and roll back to 0, keeping the way it faces. Key: ") + keyOf(aLevel) + ".", levelSel);
     m.action("Duplicate", i18n::tr("A copy in the same place, selected (drag it away). Key: ") + keyOf(aCopy) + ".", [] { if (Rec* s = needSel()) duplicate(*s); });
+    if (sel() && isVeh(sel()->e)) m.action("Enter Driver Seat", "Exit the editor and drive this vehicle.", []{
+        if (Rec* s = needSel(); s && isVeh(s->e)) {
+            if (s->att.valid()) detach(*s);
+            setSpoonerFrozen(*s,false);
+            travel::enter(s->e);
+        }
+    });
     m.action("Delete", i18n::tr("Remove it from the world. Key: ") + keyOf(aDelete) + ".", deleteSel);
+    scenes::selected(m);
     m.action("Deselect", "Right click does the same in Spooner Mode.", [] { select(Entity{}); });
     m.link("Attach to Vehicle", g_attachM, "Attach it to a car or truck, and move it there.");
 }
@@ -2624,11 +2718,13 @@ void buildEdit(ui::Menu& m) {
 void buildAttach(ui::Menu& m) {
     Rec* r = sel();
     if (r) syncEdit();
-    m.info("Selected", "What to attach.", [] { Rec* s = sel(); return s ? s->name : i18n::tr("nothing"); });
+    m.info(editorText("Selected"), "What to attach.", [] { Rec* s = sel(); return s ? objectLabel(s->key, s->name) : i18n::tr("nothing"); });
     m.info("Attached To", "", [] { Rec* s = sel(); return s && s->att.valid() ? nameOf(game::modelOf(s->att)) : i18n::tr("nothing"); });
     m.info("Last Pointed Vehicle", "The last vehicle under the crosshair in Spooner Mode.",
            [] { return exists(g_lastVeh) ? nameOf(game::modelOf(g_lastVeh)) : i18n::tr("none yet"); });
     if (!r) return;
+    m.list("Anchor Preset",&scenes::anchor,{"Ped Head","Right Hand","Left Hand","Ped Back","Vehicle Roof","Vehicle Hood","Front Bumper","Vehicle Trunk"},"Choose a local offset. Limb positions are approximate.").noSave();
+    m.action("Attach at Anchor","Uses the inspector ped or the last vehicle aimed at. Adjust offsets below.",scenes::snap);
     m.action("Attach to Last Pointed Vehicle",
              i18n::tr("Keeps it where it is now, relative to the vehicle. In Spooner Mode: point at the vehicle and press ") + keyOf(aAttach) + ".",
              [] { if (Rec* s = needSel()) attach(*s, g_lastVeh); });
@@ -2684,14 +2780,14 @@ void buildDb(ui::Menu& m) {
         const Vector3 p = game::coords(r.e);
         const bool v = isVeh(r.e), pd = isPedE(r.e);
         const int id = r.id;
-        m.action(v ? r.name + i18n::tr("  (vehicle)") : pd ? r.name + i18n::tr("  (ped)") : r.name,
+        m.action(objectLabel(r.key, r.name) + i18n::tr(v ? "  (vehicle)" : pd ? "  (ped)" : ""),
                  util::fmt("%s at %.1f, %.1f, %.1f. Select it.",
                            i18n::tr(r.spawned ? "Spawned" : (v || pd) ? "Taken over" : "Map prop").c_str(), p.x, p.y, p.z),
                  [id] {
                      for (const Rec& x : g_db)
                          if (x.id == id) {
                              select(x.e);
-                             util::notify("Selected %s", x.name.c_str());
+                             util::notify("Selected %s", objectLabel(x.key, x.name).c_str());
                          }
                  });
     }
@@ -2717,11 +2813,12 @@ void buildControls(ui::Menu& m) {
             m.info(std::string("---- ") + i18n::tr(group) + " ----", "");  // 0.12.1: the group's name translated
         }
         m.list(kBinds[i].label, &g_bindIdx[i], g_keyOptNames, kBinds[i].desc, [i] {
+            g_deleteEdge = {};
             g_actWas[i] = true;  // a key held while rebinding doesn't fire it
             savePrefs();
         }).keyNames();  // 0.12.1: "Down", "Delete" and the rest as on the key, not translated as words
     }
-    m.action("Reset to Defaults", "WASD, Space / E / Q, G F R C V T Delete, Tab and the rest, as they came.", [] {
+    m.action("Reset to Defaults", "Restore movement, editing and browser keys for this runner.", [] {
         resetBinds();
         savePrefs();
         util::notify("Spooner controls back to their defaults");
@@ -2758,7 +2855,7 @@ std::string catName(const std::string& c) {
 }
 
 void buildGroup(ui::Menu& m) {
-    m.title = kGroupNames[g_group];
+    m.title = i18n::tr(kGroupNames[g_group]);
     const std::vector<Cat>& cats = g_groups[g_group];
     if (cats.empty()) m.info(g_group == 0 ? "objects.txt is missing or empty" : "Nothing in the list", "");
     else if (g_group == 0)
@@ -2766,19 +2863,19 @@ void buildGroup(ui::Menu& m) {
                "GTA VI's model name lists are scrambled, so objects.txt holds the ~4,800 names read in game. Spawn "
                "by Model Name takes any other; you can add lines to objects.txt.");
     for (size_t c = 0; c < cats.size(); ++c)
-        m.link(util::fmt("%s (%zu)", catName(cats[c].name).c_str(), cats[c].items.size()), g_catM, "Pick one to spawn it.", [c] { g_cat = int(c); })
+        m.link(util::fmt("%s (%zu)", groupLabel(g_group, cats[c].name).c_str(), cats[c].items.size()), g_catM, "Pick one to spawn it.", [c] { g_cat = int(c); })
             .saveAs(cats[c].name);
 }
 
 void buildCat(ui::Menu& m) {
     const std::vector<Cat>& cats = g_groups[g_group];
     if (g_cat < 0 || size_t(g_cat) >= cats.size()) return;
-    m.title = catName(cats[size_t(g_cat)].name);
+    m.title = groupLabel(g_group, cats[size_t(g_cat)].name);
     for (const Item& it : cats[size_t(g_cat)].items) {
         const uint64_t key = it.key;
         const std::string name = it.name;
-        m.action(name, util::fmt("0x%016llX. Spawns at the crosshair in Spooner Mode, else in front of you.", (unsigned long long)key),
-                 [key, name] { spawnModel(key, name); })
+        m.action(objectLabel(key, name), (g_group == kObject ? name + "  " : std::string()) + util::fmt("0x%016llX. Spawns at the crosshair in Spooner Mode, else in front of you.", (unsigned long long)key),
+                 [key, name] { spawnModel(key, name); }).saveAs(name)
             .thing("spooner", util::fmt("%016llX", (unsigned long long)key));  // 0.14.2 (#151): its picture card only
     }
 }
@@ -2786,7 +2883,7 @@ void buildCat(ui::Menu& m) {
 std::string status() {
     Rec* r = sel();
     std::string s = i18n::tr(g_on ? "on" : "off");
-    if (r) s += util::fmt(", selected: %s", r->name.c_str());
+    if (r) s += util::fmt(", selected: %s", objectLabel(r->key, r->name).c_str());
     return s;
 }
 }  // namespace
@@ -2794,10 +2891,26 @@ std::string status() {
 // ============================================================================================
 //  public
 // ============================================================================================
+bool deleteBackupKey() {
+    if (!g_on || g_br.open || g_keyOpts.empty() || vkOf(aDelete)!=VK_DELETE ||
+        !g_selE.valid() || input::keyboardCaptured() || keybinds::keyUsed('0',-1,nullptr) || input::keyUsed('0',-1,nullptr) || ui::hotkeyUsesKey('0') || ui::reservedKey('0',nullptr)) return false;
+    for (int i=0; i<aCount; ++i) if (vkOf(Act(i))=='0') return false;
+    return true;
+}
+int deleteKey() {
+    if (!g_on || g_keyOpts.empty()) return 0;
+    const int vk = vkOf(aDelete);
+    if (g_br.open && (typeable(vk) || vk == VK_RETURN || vk == VK_BACK || vk == VK_ESCAPE ||
+        (vk >= VK_PRIOR && vk <= VK_DOWN))) return VK_DELETE;
+    return vk;
+}
+bool tracks(Entity e){return find(e)!=nullptr || e==g_selE;}
 bool active() { return g_on; }
 
+void resetScenes(){scenes::reset();}
 void off() {
     if (g_on) leave();
+    else scenes::cancel();
     g_want = false;
 }
 
@@ -2818,6 +2931,7 @@ void recoverAfterReload() {
 int buildMenu() {
     loadPrefs();
     loadLists();
+    const int scenePage=scenes::menu();
     g_mainM = ui::create("Spooner");
     ui::get(g_mainM).newIn = "0.12.0";  // NEW on the Spooner link until it's opened
     g_controlsM = ui::create("Controls");
@@ -2846,11 +2960,12 @@ int buildMenu() {
                 "the wheel moves it nearer or farther, right click deselects.",
                 [] { if (g_want) ui::close(); })  // turned on here: close the menu so the camera, mouse and keys are the Spooner's at once
         .info("Status", "Spooner Mode's hotkey is in brackets.", [] { return status() + " (" + modeKey() + ")"; })
+        .link("Scenes & Stunt Maps",scenePage,"Save and load scene layouts or jump to markers.")
         .link("Controls", g_controlsM, "Every key Spooner Mode uses.");
     settingsm::hotkeyRow(ui::get(g_mainM), ui::Hotkey::Spooner, "Spooner Mode Hotkey");
     ui::get(g_mainM)
         .link("Spawn", g_spawnM, "Objects (objects.txt), vehicles and peds, at the crosshair.")
-        .link("Selected", g_editM, "Exact position and rotation, freeze, collision, visibility, copy, delete.")
+        .link(editorText("Selected"), g_editM, "Exact position and rotation, freeze, collision, visibility, copy, delete.").saveAs("Selected")
         .link("Attach to Vehicle", g_attachM, "Attach the selection to a vehicle and move it there.")
         .link("Spooner Objects", g_dbM, "Everything the Spooner spawned or took over.")
         .info("---- Settings ----", "")
@@ -2885,7 +3000,10 @@ int buildMenu() {
 
 void tick(double now, float dt) {
     g_keysOff = ui::textInputActive() || ui::capturingKey();
-    if (ui::keyPressed(ui::hotkey(ui::Hotkey::Spooner)) && !g_keysOff) g_want = !g_want;
+    // Typed digits belong to the object query, including the key that entered the editor.
+    const int modeVk = ui::hotkey(ui::Hotkey::Spooner);
+    if (!g_on) {g_deleteEdge = {}; g_deleteBackup = {};}
+    if (!g_keysOff && (!browserShown() || !typeable(modeVk)) && ui::keyPressed(modeVk)) g_want = !g_want;
 
     // The pages follow the selection while they're open.
     if (ui::isOpen()) {
@@ -2907,6 +3025,7 @@ void tick(double now, float dt) {
     syncEdit();
     for (Rec& r : g_db) if (r.releaseFrames) checkRelease(r);
     followSolid(std::clamp(dt, 0.f, 0.1f));
+    scenes::runTasks(now);
 
     // On and off. The Detached Freecam and Noclip move the same camera and player: one at a time.
     if (g_on && (!g_want || freecam::active() || noclip::active())) {
@@ -2965,9 +3084,20 @@ void tick(double now, float dt) {
     g_rig.shown.set(g_cam.pos.x, g_cam.pos.y, g_cam.pos.z);
     STREAMING::SET_FOCUS_POS_AND_VEL(g_cam.pos, vec(0, 0, 0));  // stream the world around the camera
     ray();
-    if (!menuOpen) browserInput(now);
+    const bool inBrowser = g_br.open;
+    const int dk = deleteKey();
+    const bool del = g_deleteEdge.take(dk && keyHeld(dk), ui::keyPressed(dk),
+        dk && !menuOpen && !g_keysOff && !ui::keyPressed(vkOf(aBrowse)));
+    const bool altDelete = g_deleteBackup.take(keyHeld('0'),ui::keyPressed('0'),
+        !menuOpen && !g_keysOff && !inBrowser && !g_grabbing && !ui::keyPressed(vkOf(aBrowse)) && !ui::keyMods('0') && deleteBackupKey());
+    const Entity originalSelection = g_selE;
+    if (altDelete) util::log("spooner: alternate delete");
+    if (dk && ui::keyPressed(dk))
+        util::log("spooner: delete key=%d accepted=%d menu=%d typing=%d browser=%d tab=%d selected=%d",
+            dk, int(del), int(menuOpen), int(g_keysOff), int(inBrowser), int(g_br.tab), sel() ? sel()->id : -1);
+    if (!menuOpen) browserInput(now, del);
     mouseFrame(now);
-    keys(menuOpen, now);
+    keys(menuOpen, now, !inBrowser && (del || altDelete) && g_selE == originalSelection);
     turnFrame(fdt, 0.05f);
     updateGrab(fdt);
 }

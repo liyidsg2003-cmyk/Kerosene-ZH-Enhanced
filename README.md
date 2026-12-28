@@ -6,9 +6,22 @@
 
 **基于 [ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene) 0.15.0-alpha 的独立中文增强分支。** 原版全部功能照常使用，并集中改好了三件事：**中文改装店与赛事调校**、**游戏原生的「当前」车辆评分**、**键盘/手柄快捷键与中文界面**。所有改动都在 0.15.0-alpha 之上叠加，不删原版功能。
 
-**[下载主包 v0.15.0-alpha.zh.2](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.2/Kerosene-ZH-Enhanced-v0.15.0-alpha.zh.2.zip) · [SHA-256 校验文件](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.2/SHA256SUMS.txt) · [安装与回滚](INSTALL-ZH.md) · [版本记录](CHANGELOG.md) · [上游项目](https://github.com/ACDevkit/Kerosene)**
+**[下载主包 v0.15.0-alpha.zh.4.local3](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.4.local3/Kerosene-ZH-Enhanced-v0.15.0-alpha.zh.4.local3.zip) · [SHA-256 校验文件](https://github.com/liyidsg2003-cmyk/Kerosene-ZH-Enhanced/releases/download/v0.15.0-alpha.zh.4.local3/SHA256SUMS.txt) · [安装与回滚](INSTALL-ZH.md) · [版本记录](CHANGELOG.md) · [上游项目](https://github.com/ACDevkit/Kerosene)**
 
 Windows x64 · GTA VI 故事模式 · 目标构建 Xbox Series 1.0.2.1。发布包只含修改器本体与数据，不含游戏文件、启动器或加载器；源码在本仓库，可按下方步骤自行编译。
+
+## 从 zh.2 升级有哪些变化
+
+- **场景编辑器**新增 4,760 个中文物体名称和 19 类物体分类，支持场景存取、缩放和运镜。跳转后保留本次会话的标记，加载中退出编辑器会停止生成并尝试清理已生成的实体。
+- **传送与载具**可直接进入附近载具，新增载具效果和自动扶正。护卫车内有玩家、剧情角色或保镖时，清理操作会保留这辆车。
+- **世界与角色**新增世界随机化、互动、武器扩展、剧情重玩请求和实时统计导出。世界菜单可手动加载本地 `.ms` 宏，支持指定服装变体。停止旧宏后，它的延迟回调不会再让新宏提前结束等待。
+- **按键与显示**修复编辑器短按删除键漏读，搜索输入时优先处理文字。Vodka 下保留 F11，检测到 Hot CofVIe 及其按键配置时避让相关快捷键。新增 HDR 菜单白色亮度和帧节流选项。
+
+> **实验功能提醒**　游戏数值扫描只能找到候选值，无法确定其含义。写入需二次确认，目标值变化时会取消。修改未知项可能导致崩溃或损坏存档，请先备份存档。只有原角色和数值仍匹配时才能尝试撤销。仅加载来源可信的宏。
+
+个人载具登记只在当前状态下生效，无法保证跨存档保留。水面恢复只调整海平面和海况。电磁脉冲停电的反射光效果仍待实测。
+
+从 zh.2 或更早版本升级，请先退出游戏和宿主，备份旧版 `Kerosene.asi` 和整个 `Kerosene/`，再同时更新插件和配套数据，保留个人设置、收藏和方案。使用 zh.4.local2 原包的玩家只需替换 ASI，并补齐缺失的 `Kerosene/LICENSES.txt`。
 
 ## 为什么用这个版本：与上游原版相比的改动
 
@@ -18,7 +31,7 @@ Windows x64 · GTA VI 故事模式 · 目标构建 Xbox Series 1.0.2.1。发布�
 
 > **改装建议**　建议先用「真实改装店导航」前往游戏内的改装店，再使用「全车升级」提升性能。全车升级会保留车高，支持氮气的车型会优先安装氮气。随后可以按喜好微调车漆、涂装和姿态。
 
-zh.2 补齐角色和地点词条，并更新穿墙飞行提示、场景编辑器和驾驶仪表。升级时请同时替换插件和配套数据。
+zh.2 已补齐角色和地点词条，并更新穿墙飞行提示、场景编辑器和驾驶仪表。
 
 local9 已有玩家在 Vodka 上实测通过随机车漆与双线条纹、前盖换色、试装确认与撤销，以及车内扫描自己乘坐的车辆。可选配件和涂装因车型而异。
 
@@ -190,7 +203,7 @@ build.bat
 
 ## 验证与反馈
 
-**local9 构建复核**　使用相同的 MSVC 工具链和原源码路径重新编译，生成的 `Kerosene.asi` 与发布包中的文件逐字节一致。换目录编译时，MSVC 生成的匿名命名空间标识可能变化，插件哈希也会随之改变。校验下载的 ZIP 请使用发布页的 `SHA256SUMS.txt`。
+**zh.4.local3 构建复核**　使用相同的 MSVC 工具链和原源码路径重新编译，生成的 `Kerosene.asi` 与发布包中的文件逐字节一致。换目录编译时，MSVC 生成的匿名命名空间标识可能变化，插件哈希也会随之改变。校验下载的 ZIP 请使用发布页的 `SHA256SUMS.txt`。
 
 在 Visual Studio 的 x64 Native Tools 命令提示符运行 `tools\test_enhanced.cmd`，可离线验证选件、套件恢复、输入和菜单规则。离线测试无法确认每种车型的实际表现、所有手柄的手感或不同插件之间的兼容性。
 
@@ -203,6 +216,8 @@ build.bat
 - 仅支持 Windows x64、GTA VI 故事模式、Xbox Series 构建 1.0.2.1。
 
 ## 来源与许可
+
+部分功能参考 Menyoo DX12 v4.3.2，感谢 joeplenty。见 [MIT 许可](docs/Menyoo-LICENSE.txt)。
 
 本项目是 [ACDevkit/Kerosene 0.15.0-alpha](https://github.com/ACDevkit/Kerosene/tree/b7c889337af42b31fd467815cd65faa8f42b17cd) 的独立社区分支，沿用 [MIT 许可证](LICENSE)。感谢上游作者和贡献者、简体中文译者 xuanwoa 以及 ViceHook 开发者。详见 [上游致谢](README.upstream.md#credits) 和 [SDK 说明](sdk/vicehook/NOTICE.md)。
 

@@ -1,8 +1,13 @@
 // Kerosene - World controls, Time & Weather, Mission.
 #include "kerosene.h"
+#include "version.h"
+#include "ms_parser.h"
+#include "vhx.h"
+#include <cstring>
 
 namespace world {
 namespace {
+#include "world_picture.inl"
 // ---- world ----
 bool g_freeze = false, g_riot = false, g_riotPlayer = false, g_flee = false, g_noCops = false, g_keepClear = false;
 bool g_spareMission = true;
@@ -234,6 +239,7 @@ Cleared clearArea(float r, int what, int hops, bool log = false, bool sweep = fa
     return out;
 }
 
+#include "world_shuffle.inl"
 void clearNow() {
     const Cleared c = clearArea(kClearR[g_clearR], g_clearWhat, hopsFor(kClearR[g_clearR]), true);
     std::string kept = c.kept ? util::fmt(", kept %d (yours or story mission)", c.kept) : std::string();
@@ -263,7 +269,34 @@ constexpr double kFrameBudget = 0.004, kConfirmWithin = 4.0;
 bool g_revealing = false;
 double g_revealAsked = -100;
 
+float waterLevel=0;
+int sea=-1;
+bool waterApplied=false;
+void applyWater() {
+    if(mport::water(waterLevel,sea)) waterApplied=sea!=-1 || waterLevel!=0.f;
+    else util::notify("Could not confirm water settings.");
+}
+void clearWater() {
+    waterLevel=0;sea=-1;
+    if(waterApplied) applyWater();
+}
+double resetFogAt = -100;
+void resetFog() {
+    if (g_revealing) return util::notify("Already revealing the map: give it a few seconds");
+    if (!game::nativeOk(0x9388A28D14C34CC7ull)) return util::notify("Map fog reset unavailable.");
+    const auto t=util::now();
+    g_revealAsked=-100;
+    if (t-resetFogAt > kConfirmWithin) {
+        resetFogAt=t;
+        return util::notify("Press again to erase explored map areas. This affects your save.");
+    }
+    resetFogAt=-100;
+    MAP::RESET_MINIMAP_FOW(kFogMap);
+    MAP::_SET_MINIMAP_FOW_SHOULD_UPDATE(TRUE,kFogMap);
+    util::notify("Map reset requested. Check the pause map.");
+}
 void revealMap() {
+    resetFogAt=-100;
     if (!game::nativeOk(0xA99134918CCB7BFDull)) return util::notify("Reveal Map: this game build doesn't have the native it needs");
     if (g_revealing) return util::notify("Already revealing the map: give it a few seconds");
     const double t = util::now();
@@ -309,6 +342,7 @@ const char* const kMenuSpeedNames[] = {"Off", "0.01x", "0.1x", "0.25x", "0.5x", 
 bool g_slowed = false;  // SET_TIME_SCALE is being held away from 1.0 (slow motion or the menu freeze)
 int g_hour = 12, g_minute = 0;
 bool g_clockFrozen = false;
+#include "ms_runtime.inl"
 // Weather: weather.cpp (0.9.2).
 
 // ---- mission ----
@@ -404,6 +438,11 @@ void skipsOff() {
 bool pedsFlee() { return g_flee; }  // Peds Flee From You
 
 void reset() {
+    replay::reset();
+    macros::stop();
+    shuffleWorld::clear();
+    picture::clear();
+    clearWater();
     skipsOff();
     unfreezeAll();
     stopRiot();
@@ -421,6 +460,9 @@ void reset() {
 // settings on one page, the population on another (their remembered values stay under "world").
 int buildWorld(int timeM) {
     int id = ui::create("World", "world");
+    const int macroM=macros::menu();
+    const int shuffleM=shuffleWorld::menu();
+    const int pictureM=picture::menu();
     const int clearM = ui::create("Clear Area", "world_clear");
     const int popM = ui::create("Traffic & Peds", "world_population");
     ui::get(clearM).rememberAs = "world";
@@ -457,6 +499,12 @@ int buildWorld(int timeM) {
         .exp();
     ui::get(id)
         .link("Time & Weather", timeM, "Slow motion, the time of day, every weather type of the game, rain, wind and snow.")
+        .link("Scripts & Macros",macroM,"Read .ms files from Kerosene/scripts and menyooStuff/scripts.")
+        .link("World Shuffle",shuffleM,"Change one eligible ambient vehicle and pedestrian per cycle.")
+        .link("Sky & Rendering",pictureM,"Sky color, draw distance and lighting.")
+        .real("Sea Level Offset",&waterLevel,-50,120,1,"%.0f m","Change the global water height. Local shoreline surfaces may differ.",applyWater).noSave()
+        .integer("Sea State",&sea,-1,12,1,"%d","Wave conditions from 0 to 12. Use -1 for automatic.",applyWater).noSave()
+        .action("Restore Water","Restore zero offset and automatic sea state.",clearWater)
         .link("Clear Area", clearM, "Remove the peds and vehicles around you, how far and which, or keep the area clear.")
         .toggle("Freeze Traffic & Peds", &g_freeze,
                 "Freezes every ped and vehicle within 80 m (rechecked every second). Off unfreezes them. Never your "
@@ -476,6 +524,7 @@ int buildWorld(int timeM) {
                 "Clears the fog from the whole pause map. Press twice: it's saved with your game and can't be "
                 "undone.",
                 [] { revealMap(); })
+        .action("Reset Map Fog", "Also hides places you explored yourself. Press twice to confirm. Affects your save.", resetFog)
         .action("Open Nearest Vault",
                 "Opens the nearest bank vault door within 10 m of you, through the game's own door code: it swings "
                 "open as if unlocked. Stand by the vault door first. Game build 1.0.2.1 only.",
@@ -504,6 +553,10 @@ void labArea(float r, uint32_t flags) {
 
 // ViceHook's unload handler: a reload or unload while the menu is open must not leave the game frozen.
 void unloadNow() {
+    macros::stop();
+    shuffleWorld::clear();
+    picture::clear();
+    clearWater();
     MISC::SET_TIME_SCALE(1.0f);
     g_slowed = false;
 }
@@ -539,7 +592,9 @@ int buildTime() {
 
 int buildMission() {
     int id = ui::create("Mission", "mission");
+    int replayM=replay::menu();
     ui::get(id)
+        .link("Story Mission Replay",replayM,"Request replay via Progress. Confirm in the game. Save first.")
         .toggle("Auto-Skip When You Fail", &g_failSkip, "When you're wasted or busted on a mission, presses the fail "
                 "screen's skip option for you.", [] { g_failAt = 0; g_failFaded = g_failSpent = false; })
         .markNew("0.15.0")
@@ -568,8 +623,12 @@ int buildMission() {
 }
 
 void tick(double now) {
+    replay::tick(now);
+    picture::tick();
     Ped me = game::me();
     if (!me.valid()) return;
+    macros::tick(now);
+    shuffleWorld::tick(now);
     if (g_failSkip) failSkipTick(me, now);
     if (g_sceneSkip) sceneSkipTick(now);
     // Every frame. SET_TIME_SCALE is held while slowed (as ViceMenu does) and set back to 1.0 once. While the menu is

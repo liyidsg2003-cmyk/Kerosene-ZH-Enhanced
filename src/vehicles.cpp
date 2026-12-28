@@ -713,6 +713,7 @@ void spawnNow(uint64_t key, const std::string& label0, const std::string& setup,
     // the Key Cloner.
     if (vnokey::enabled()) vnokey::watch(v);
     if (then) then(v);  // Saved Vehicles: every part put back (waits frames: this is the worker)
+    travel::spawned(v);
     g_last = v;
     g_lastName = label;
 
@@ -762,13 +763,15 @@ void spawn(uint64_t key, const std::string& label, const std::string& setup = st
 // were in). The game won't delete a vehicle someone still sits in, and CLEAR_PED_TASKS_IMMEDIATELY doesn't always get you
 // out in the same frame: everyone is taken out first (you're put beside it if you're still in), then the delete is tried
 // for up to a second. A job: it waits for the game between tries.
-void deleteVehicleJob(Vehicle v, std::string name) {
+void deleteVehicleJob(Vehicle v, std::string name, bool editor = false) {
     if (!game::exists(v)) return util::notify("Nothing to delete");
-    jobs::post(i18n::tr("Deleting a vehicle").c_str(), [v, name]() mutable {
+    jobs::post(i18n::tr("Deleting a vehicle").c_str(), [v, name, editor]() mutable {
         if (!game::exists(v)) return prune();  // gone already (deleted, or the game took it) while the job waited
         const Ped me = game::me();
         bool wasIn = false;
-        for (int seat = -1; seat < 8; ++seat) {
+        if (editor && protectedTarget(v)) return util::notify("Have protected occupants leave the vehicle first.");
+        const int seats=editor ? std::clamp(VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(v),0,128) : 8;
+        for (int seat = -1; seat < seats; ++seat) {
             const Ped p = VEHICLE::GET_PED_IN_VEHICLE_SEAT(v, seat);
             if (!game::exists(p)) continue;
             wasIn = wasIn || p == me;
@@ -783,6 +786,7 @@ void deleteVehicleJob(Vehicle v, std::string name) {
         bool gone = false;
         while (!gone && tries < 10) {
             ++tries;
+            if (editor && protectedTarget(v)) return util::notify("Have protected occupants leave the vehicle first.");
             gone = game::deleteEntity(v);
             if (!gone) WAIT(100);
         }
@@ -969,6 +973,8 @@ void unguard() {
 // ViceHook's unload handler (util::onPluginUnload): no car left indestructible (#275) or boosted (#320) by a reload. The
 // options themselves stay as they are: the reloaded Kerosene puts them back on the car you're in.
 void unloadNow() {
+    vcustom::clearEffects();
+    travel::reset();
     unguard();
     performance.clear();
 }
@@ -1215,6 +1221,8 @@ bool setPlate(const std::string& typed) { return tune::plate(typed, &g_plate); }
 // Indestructible protected given back (#266, #275); Engine Power and Top Speed Boost back to stock and taken off the
 // car they were on (Daniel210191's pull request #320).
 void reset() {
+    vcustom::clearEffects();
+    travel::reset();
     g_god = false;
     g_autoRepair = g_alwaysClean = false;
     unguard();
@@ -1229,6 +1237,25 @@ int vehiclePage() { return g_vehiclePage; }
 int performancePage() { return g_performancePage; }
 bool vehiclePageOn() { return ui::isOpen() && ui::currentMenu() == g_vehiclePage; }
 
+bool protectedTarget(Entity e) {
+    if (!game::exists(e)) return false;
+    if (e==game::vehicle() || e==game::me() || e==game::basePed()) return true;
+    if (ENTITY::IS_ENTITY_A_PED(e))
+        return PED::IS_PED_A_PLAYER(e) || bodyguards::isBodyguard(e) || wardrobe::isStoryCharacter(e);
+    if (!ENTITY::IS_ENTITY_A_VEHICLE(e)) return false;
+    const int count=VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(e);
+    if (count>128) return true;
+    for(int i=-1;i<std::max(0,count);++i){
+        const Ped seat=VEHICLE::GET_PED_IN_VEHICLE_SEAT(e,i);
+        if (game::exists(seat) && (seat==game::me() || seat==game::basePed() || PED::IS_PED_A_PLAYER(seat) ||
+            bodyguards::isBodyguard(seat) || wardrobe::isStoryCharacter(seat))) return true;
+    }
+    return false;
+}
+void removeFromEditor(Vehicle v, const std::string& name) {
+    deleteVehicleJob(v, name, true);
+}
+Vehicle lastSpawned() { return g_last; }
 int buildOptions() {
     static const bool s_unloadHandler = util::onPluginUnload(&unloadNow);  // 0.14.1: see unguard (#275)
     (void)s_unloadHandler;
@@ -1382,6 +1409,9 @@ int buildOptions() {
         .right([] { settingsm::clearHotkey(ui::Hotkey::VehicleJump); }, "Clear Hotkey")
         .setsHotkey(ui::Hotkey::VehicleJump)
         .markNew("0.11.0");
+    travel::options(ui::get(protM));
+    travel::rows(ui::get(fuelM));
+    travel::ownership(ui::get(fuelM));
     ui::get(protM)
         .toggle("Indestructible", &g_god, "Your vehicle can't be damaged and its tyres can't burst.", [] {
             if (!g_god) unguard();  // the car it protects, wherever you are (#275)
@@ -1463,6 +1493,8 @@ void tick(double now) {
     }
     Vehicle v = game::vehicle();
     if (!g_god && g_guarded.valid()) unguard();  // switched off by anything (a remembered option, a reset): on foot too
+    vcustom::updateEffects(now, v.valid() && roadVehicle(game::modelOf(v)) ? v : Vehicle{});
+    travel::tick(now, v.valid() && roadVehicle(game::modelOf(v)));
     vtuner::tick(now, v, v.valid() && roadVehicle(game::modelOf(v)));
     siren::tick(now, v);
     performance.update(v);  // #320: Engine Power and Top Speed Boost on the car you're in, taken off the one you left

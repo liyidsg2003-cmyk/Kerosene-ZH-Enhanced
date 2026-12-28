@@ -1,5 +1,6 @@
 // Kerosene - coordinate bookmarks: named X, Y, Z spots saved to Kerosene\bookmarks.txt.
 #include "kerosene.h"
+#include "travel_rules.h"
 
 namespace bookmarks {
 namespace {
@@ -7,6 +8,8 @@ struct Mark { std::string name; Vector3 pos; float heading; };
 std::vector<Mark> g_marks;
 int g_listMenu = -1, g_markMenu = -1, g_sel = -1;
 double g_deleteArmed = 0;
+bool g_autoWarp=false;
+travel_rules::Waypoint g_watch;
 
 // Undo Last Teleport: the spots you left, newest last.
 struct Spot { Vector3 pos; float heading; };
@@ -89,9 +92,18 @@ void rememberSpot() {
 void undo() { undoTeleport(); }
 
 // Teleport to Waypoint and Undo Last Teleport on their hotkeys (0.11.0, akarakalp's #92; no key until you pick one).
+void resetTravel() {g_autoWarp=false;g_watch={};}
 void tickHotkeys() {
     if (ui::textInputActive() || ui::capturingKey()) return;
-    if (ui::hotkeyPressed(ui::Hotkey::Waypoint)) waypoint();
+    const bool manual = ui::hotkeyPressed(ui::Hotkey::Waypoint);
+    bool automatic = false;
+    if (g_autoWarp) {
+        const bool active = HUD::IS_WAYPOINT_ACTIVE();
+        const Vector3 p = active ? MAP::_GET_WAYPOINT_COORDS() : Vector3{};
+        const bool ready = !teleport::busy() && game::exists(game::me()) && !spooner::active() && !noclip::active() && !freecam::active();
+        automatic = g_watch.update(active,p.x,p.y,ready);
+    } else g_watch = {};
+    if (manual || automatic) waypoint();
     else if (ui::hotkeyPressed(ui::Hotkey::UndoTeleport)) undo();
 }
 
@@ -148,6 +160,20 @@ int buildMenu() {
             const float d = game::dist(game::coords(game::mover()), g_undo.back().pos);
             return d < 1000.f ? util::fmt("%.0f m back", d) : util::fmt("%.1f km back", d / 1000.f);
         })
+        .toggle("Auto-Teleport to New Waypoints", &g_autoWarp, "Only new map pins trigger travel. An existing pin is ignored on activation.", []{g_watch={};})
+        .action("Move Forward 5 m", "Move yourself or your vehicle ahead. Check the path first.", []{
+            const auto e=game::mover();
+            if (game::exists(e) && !teleport::busy()) teleportTo(game::offset(e,0.f,5.f,0.f),game::heading(e),true,i18n::tr("Move Forward 5 m"));
+        });
+    travel::rows(ui::get(teleportM));
+    ui::get(teleportM).action("Nearest Map POI","Find a visible map marker at least 25 m away and land on the ground there.",[]{
+        teleport::Request r;
+        if(!game::exists(game::me()) || !mport::nearestPoint(game::coords(game::me()),&r.to)) return util::notify("No eligible map marker found.");
+        r.mode=teleport::Mode::Ground;
+        r.label=i18n::tr("Nearest Map POI");
+        teleport::go(r);
+    });
+    ui::get(teleportM)
         .link("Locations", locations::menuId(), "1,400+ named places in Leonida: search, nearest, by region or category, interiors.")
         .link("Saved Locations", g_listMenu, "Your own saved spots, by name: save where you stand or where the "
               "freecam is, then go back to them.")
